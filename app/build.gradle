@@ -1,15 +1,20 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.plugin.compose' }
 android {
     namespace 'app.shiyu.journal'
+    buildFeatures { compose true }
     compileSdk 37
     testBuildType 'release'
+    sourceSets.androidTest.assets.srcDir rootProject.file('产品设计')
     defaultConfig {
         applicationId 'app.shiyu.journal'
-        testInstrumentationRunner 'app.shiyu.journal.audit.TimetableRunner'
+        testInstrumentationRunner 'app.shiyu.journal.audit.DesignAudit'
         minSdk 26
         targetSdk 36
-        versionCode 11
-        versionName '1.1.6'
+        versionCode 18
+        versionName '1.2.5'
+        if (providers.gradleProperty('zhiliArm64').isPresent()) {
+            ndk { abiFilters 'arm64-v8a' }
+        }
     }
     def secret = rootProject.file('.signing/password')
     if (secret.exists()) {
@@ -27,6 +32,11 @@ android {
         dex { useLegacyPackaging true }
         jniLibs { useLegacyPackaging true }
     }
+    buildTypes.release {
+        minifyEnabled true
+        shrinkResources true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -34,7 +44,24 @@ android {
 }
 
 dependencies {
-    implementation project(':timetable')
+    implementation project(':core:data')
+    implementation project(':softglass')
+    implementation platform(libs.compose.bom)
+    implementation libs.compose.ui
+    implementation libs.compose.ui.tooling.preview
+    implementation libs.compose.material3
+    implementation libs.compose.material.icons.extended
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.lifecycle.viewmodel.compose
+    implementation libs.androidx.lifecycle.runtime.compose
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.exifinterface
+    implementation libs.androidx.webkit
+    implementation libs.kotlinx.serialization.json
     implementation libs.kotlinx.coroutines.android
+    implementation libs.jxl
+    implementation libs.tesseract4android
+    debugImplementation libs.compose.ui.tooling
+    debugImplementation libs.compose.ui.test.manifest
     testImplementation libs.junit
 }

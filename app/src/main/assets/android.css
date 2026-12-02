@@ -113,6 +113,7 @@ dialog #toast { position: fixed; }
 #sheetFoot { margin-top: 0; }
 
 .habit-card, .tl-card, .sheet-handle, .course-mini-card { font-size: inherit; }
+.agenda-deadline { --course-color: #d97706; }
 .timeline-event { --course-color: #10b981; }
 .sheet-handle { color: inherit; }
 button.settings-item:not(:last-child) { border-bottom: 1px solid var(--border-subtle); }

@@ -59,6 +59,7 @@ public class Bells extends BroadcastReceiver {
         for(Ledger.Item i:((Shiyu)c.getApplicationContext()).db.list("done=0 AND due>0 AND notified=0"))if(!ownedCourse(c,i))schedule(c,i);
     }
     public void onReceive(Context c,Intent intent){
+        if(((Shiyu)c.getApplicationContext()).restoring)return;
         if ("widgetHabit".equals(intent.getAction()) && intent.getData() != null) {
             Shiyu app = (Shiyu)c.getApplicationContext();
             long id = Long.parseLong(intent.getData().getLastPathSegment());
@@ -74,9 +75,7 @@ public class Bells extends BroadcastReceiver {
         if("review".equals(intent.getAction())){
             Shiyu app=(Shiyu)c.getApplicationContext();
             if(app.org.options().optBoolean("review")&&permitted(c)&&!quiet(app.org.options())){
-                long end=java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-                int n=app.db.list("done=0 AND (kind='task' OR kind='event' OR kind='checklist') AND (due=0 OR due<?)",""+end).size();
-                if(n>0){
+                if(!app.db.reviewIds(true).isEmpty()){
                     PendingIntent tap=PendingIntent.getActivity(c,92,new Intent(c,Home.class).putExtra("review",true),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
                     c.getSystemService(NotificationManager.class).notify("review",2,new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.notification)
                         .setContentTitle("晚间复盘").setContentText("查看未完成事项，安排明天").setContentIntent(tap).setAutoCancel(true).build());

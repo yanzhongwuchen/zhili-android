@@ -19,7 +19,7 @@ internal object JournalReleases {
 
     data class Found(val release: AppRelease, val source: String, val mirrorOnly: Boolean)
 
-    fun latest(current: String, preference: String, read: (String) -> String = ::get): Found {
+    fun latest(current: String, preference: String, arm64: Boolean = false, read: (String) -> String = ::get): Found {
         val sources = when (preference) {
             "github" -> listOf(UpdateCheck.GITHUB)
             "mirror" -> listOf(MIRROR, UpdateCheck.GITHUB)
@@ -31,11 +31,14 @@ internal object JournalReleases {
             try {
                 val mirror = source == MIRROR
                 val raw = read(if (mirror) "https://$MIRROR/$API" else API)
-                val release = UpdateCheck.parseLatestReleaseJson(raw) ?: throw IOException("版本信息格式无效")
+                val release = UpdateCheck.parseLatestReleaseJson(raw) { version, assets ->
+                    val universal = "zhili-$version.apk"
+                    val names = if (arm64) listOf("zhili-$version-arm64.apk", universal) else listOf(universal)
+                    names.firstNotNullOfOrNull { name -> assets.firstOrNull { it.name==name && it.sha256!=null && (it.size?:0)>0 } }
+                } ?: throw IOException("版本信息格式无效")
                 val asset = release.apk
-                val file = "zhili-${release.version}.apk"
                 if (release.pageUrl != "$RELEASES/tag/${release.tag}" || asset == null ||
-                    asset.name != file || asset.url != "$RELEASES/download/${release.tag}/$file" ||
+                    asset.url != "$RELEASES/download/${release.tag}/${asset.name}" ||
                     asset.sha256 == null || (asset.size ?: 0L) <= 0L
                 ) throw IOException("发布附件或校验信息不完整")
                 val found = Found(release, source, mirror)
@@ -102,7 +105,7 @@ class JournalUpdates(private val context: Context) {
         state = State("checking", "正在查询正式版…")
         worker.execute {
             state = try {
-                val found = JournalReleases.latest(current, query)
+                val found = JournalReleases.latest(current, query, "arm64-v8a" in android.os.Build.SUPPORTED_ABIS)
                 val version = found.release.version
                 when {
                     UpdateCheck.isNewer(version, current) ->

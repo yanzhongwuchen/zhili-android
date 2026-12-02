@@ -41,6 +41,10 @@ public class BoardWidget extends AppWidgetProvider {
 
     private record Line(long due, String label, String title, String route, long id) {}
     private static final int MAX_ROWS = 6;
+    private static final String TASK_COLUMNS = "SELECT id,title,due,deadline_local FROM item ";
+    static final List<String> TASK_QUERIES = Arrays.asList(
+            TASK_COLUMNS+"INDEXED BY task_deadlines WHERE "+Ledger.OPEN_TASKS+" AND deadline_local IS NOT NULL ORDER BY deadline_local,id DESC LIMIT "+MAX_ROWS,
+            TASK_COLUMNS+"INDEXED BY task_reminder_order WHERE "+Ledger.OPEN_TASKS+" AND deadline_local IS NULL ORDER BY (due=0),due,id DESC LIMIT "+MAX_ROWS);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M/d");
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -122,14 +126,34 @@ public class BoardWidget extends AppWidgetProvider {
             badge = count + " 项";
         }
         void tasks(Shiyu app) {
-            String where = "done=0 AND kind IN ('task','checklist')";
-            badge = DatabaseUtils.longForQuery(app.db.getReadableDatabase(),
-                    "SELECT count(*) FROM item WHERE " + where, null) + " 项";
-            try (Cursor cursor = app.db.getReadableDatabase().rawQuery(
-                    "SELECT id,title,due FROM item WHERE " + where + " ORDER BY due=0,due,id DESC LIMIT " + MAX_ROWS, null)) {
-                while (cursor.moveToNext()) rows.add(new Line(cursor.getLong(2), time(cursor.getLong(2)),
-                        cursor.getString(1), "item", cursor.getLong(0)));
+            var db = app.db.getReadableDatabase();
+            badge = DatabaseUtils.longForQuery(db,"SELECT count(*) FROM item WHERE "+Ledger.OPEN_TASKS,null)+" 项";
+            // Bound both index scans before reading titles or formatting dates.
+            ZoneId zone = ZoneId.systemDefault();
+            for (String query : TASK_QUERIES) try (Cursor cursor = db.rawQuery(query,null)) {
+                while (cursor.moveToNext()) {
+                    long due = cursor.getLong(2);
+                    String deadline = cursor.getString(3);
+                    long at = due > 0 ? due : Long.MAX_VALUE;
+                    String label = due > 0 ? "提醒 "+taskTime(Instant.ofEpochMilli(due).atZone(zone).toLocalDateTime(),false) : "未设时间";
+                    if (deadline != null) {
+                        boolean dateOnly = deadline.length() == 10;
+                        LocalDateTime local = dateOnly ? LocalDate.parse(deadline).atStartOfDay() : LocalDateTime.parse(deadline);
+                        at = local.atZone(zone).toInstant().toEpochMilli();
+                        String end = taskTime(local,dateOnly);
+                        if (!dateOnly && at == due) label = "截止并提醒 "+end;
+                        else label = "截止 "+end+(due>0 ? " · "+label : "");
+                    }
+                    rows.add(new Line(at,label,cursor.getString(1),"item",cursor.getLong(0)));
+                }
             }
+            rows.sort(Comparator.comparingLong(Line::due).thenComparing(Comparator.comparingLong(Line::id).reversed()));
+        }
+        String taskTime(LocalDateTime value,boolean dateOnly) {
+            LocalDate date=value.toLocalDate();
+            String day=date.equals(today)?"今天":date.equals(today.plusDays(1))?"明天":
+                    date.getYear()==today.getYear()?date.format(DATE):date.toString();
+            return dateOnly?day:day+" "+value.format(TIME);
         }
         void habits(Shiyu app) {
             int done = 0;
@@ -169,11 +193,12 @@ public class BoardWidget extends AppWidgetProvider {
         float available = height - 18 - 24 * scale;
         boolean footer = data.kind != Kind.QUICK && available >= 92 * scale;
         board.setViewVisibility(R.id.widget_chat, footer ? View.VISIBLE : View.GONE);
-        int capacity = Math.max(1, Math.min(MAX_ROWS, (int)((available - (footer ? 32 : 0)) / Math.max(36,24*scale))));
+        float rowHeight=data.kind==Kind.TASKS?Math.max(40,38*scale):Math.max(36,24*scale);
+        int capacity = Math.max(1, Math.min(MAX_ROWS, (int)((available - (footer ? 32 : 0)) / rowHeight)));
         board.removeAllViews(R.id.widget_rows);
         List<Line> rows = data.rows.isEmpty() ? Collections.singletonList(new Line(0, "", data.kind.empty, primary, 0)) : data.rows;
         for (Line line : rows.subList(0, Math.min(rows.size(), capacity))) {
-            RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.board_row);
+            RemoteViews row = new RemoteViews(c.getPackageName(), data.kind==Kind.TASKS?R.layout.board_task_row:R.layout.board_row);
             row.setTextViewText(R.id.board_label, line.label);
             row.setViewVisibility(R.id.board_label, line.label.isEmpty() ? View.GONE : View.VISIBLE);
             row.setTextViewText(R.id.board_text, line.title);

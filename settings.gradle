@@ -1,11 +1,4 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url = uri('https://jitpack.io') } } }
 rootProject.name = 'Zhili'
-include ':app'
-
-include ':timetable', ':core:data', ':core:domain', ':softglass'
-project(':core').projectDir = file('timetable/core')
-project(':timetable').projectDir = file('timetable/app')
-project(':core:data').projectDir = file('timetable/core/data')
-project(':core:domain').projectDir = file('timetable/core/domain')
-project(':softglass').projectDir = file('timetable/softglass')
+include ':app', ':core:data', ':core:domain', ':softglass'

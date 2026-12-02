@@ -6,12 +6,22 @@ import java.io.IOException;
 import java.time.*;
 import java.util.*;
 
-public final class ArrangementAudit {
+final class ArrangementAudit {
     private static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     private static String batch(JSONObject... rows)throws JSONException{
         return new JSONObject().put("reply","请核对").put("items",new JSONArray(Arrays.asList(rows))).toString();
     }
-    public static void run()throws Exception{
+    static void run()throws Exception{
+        ZoneId zone=ZoneId.systemDefault();
+        ZonedDateTime sent=LocalDate.of(2026,12,2).atTime(23,59).atZone(zone);
+        long epoch=sent.toInstant().toEpochMilli();
+        Ledger.Item reminder=Pocket.explicitReminder("明天下午三点提醒我交实验报告。",7,epoch);
+        check(reminder!=null && reminder.title.equals("交实验报告") && reminder.category.equals("学习/课程")
+                && reminder.source==7 && reminder.due==sent.toLocalDate().plusDays(1).atTime(15,0).atZone(zone).toInstant().toEpochMilli(),"explicit reminder across midnight");
+        for(String other:new String[]{"不要明天下午三点提醒我出门","明天下午三点提醒我开会吗？","明天提醒我交报告",
+                "明天下午三点提醒我开会，不用了","引用：明天下午三点提醒我开会","明天下午三点提醒我那件事",
+                "明天下午三点\n提醒我出门","明天下午十二点提醒我打电话","帮我把原来那条改到下午三点"})
+            check(Pocket.explicitReminder(other,7,epoch)==null,"ambiguous reminder: "+other);
         Ledger.Item old=new Ledger.Item();
         old.id=6;old.version=3;old.source=9;old.title="旧记录";old.kind="task";old.category="工作";
         old.detail="原有备注";old.due=1800000000000L;old.metadata="{\"tags\":[\"保留\"]}";

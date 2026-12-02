@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application android:name=".Shiyu" android:label="智理" android:icon="@mipmap/zhili" android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:networkSecurityConfig="@xml/network_security" android:theme="@style/AppTheme">
         <activity android:name=".ModelSetup" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TransferActivity" android:exported="false" />
         <activity android:name=".Home" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -28,5 +29,22 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/board_quick"/>
         </receiver>
+        <activity android:name="app.van.timetable.ai.AssistantActivity" android:exported="false" android:theme="@style/Theme.Van" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="app.van.timetable.system.NoticeOcrActivity" android:exported="false" android:theme="@style/Theme.Van"/>
+        <receiver android:name="app.van.timetable.ai.NoticeAlarmReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter>
+        </receiver>
+        <activity android:name=".ScheduleActivity" android:theme="@style/Theme.Van" android:exported="false" android:launchMode="singleTop"/>
+        <activity-alias android:name="app.van.timetable.MainActivity" android:targetActivity=".ScheduleActivity" android:exported="false" />
+        <activity android:name="app.van.timetable.school.SchoolActivity" android:exported="false"/>
+        <activity android:name="app.van.timetable.LicenseActivity" android:exported="false"/>
+        <activity android:name="app.van.timetable.widget.WidgetSettingsActivity" android:exported="true" android:theme="@style/Theme.Van"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter></activity>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider>
+        <receiver android:name="app.van.timetable.system.ReconcileReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>
+        <receiver android:name="app.van.timetable.system.AlarmReceiver" android:exported="false"/>
+        <receiver android:name="app.van.timetable.widget.DualWidget" android:label="今日与明日" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dual"/></receiver>
+        <receiver android:name="app.van.timetable.widget.TodayWidget" android:label="今日课程" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today"/></receiver>
+        <receiver android:name="app.van.timetable.widget.NextWidget" android:label="下一节课程" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next"/></receiver>
+        <service android:name="app.van.timetable.widget.CourseListService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false"/>
     </application>
 </manifest>

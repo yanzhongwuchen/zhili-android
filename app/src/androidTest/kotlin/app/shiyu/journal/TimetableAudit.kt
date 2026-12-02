@@ -19,6 +19,10 @@ import java.time.*
 import java.time.temporal.TemporalAdjusters
 
 object TimetableAudit {
+    @JvmStatic fun widgetTomorrow(app: Shiyu): String = runBlocking {
+        val zone = app.store.active()?.zone ?: DEFAULT_ZONE
+        LocalDate.now(ZoneId.of(zone)).plusDays(1).toString()
+    }
     private suspend fun await(check: suspend () -> Boolean) {
         withTimeout(15000) { while(!check()) delay(100) }
     }
@@ -35,6 +39,8 @@ object TimetableAudit {
         val schedule=load(".csv"){ it.writeText(csv) }.backup!!.schedules.single()
         val excel=load(".xlsx"){ f-> test.assets.open("课程验收.xlsx").use { i->f.outputStream().use {i.copyTo(it)} } }
         check(excel.document!!.pages.any { p->"验收物理" in p.rawText })
+        val legacyExcel=load(".xls"){ file->test.assets.open("legacy-course.xls").use { input->file.outputStream().use {input.copyTo(it)} } }
+        check(legacyExcel.document!!.pages.any { "QA Algebra" in it.rawText }) { "binary XLS import" }
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; textSize=64f }
         val pdf=load(".pdf"){ file ->
             val doc=PdfDocument()

@@ -1,6 +1,7 @@
 // Exercise the installed WebView with synthetic data. All changes stay in page memory.
 (async () => {
  const frame = () => new Promise(requestAnimationFrame);
+ const settled = async()=>{while(archiveTimer||loadingPage)await frame();await frame();};
  const require = (ok, label) => { if (!ok) throw Error(label); };
  const out = { archiveMs: [], searchMs: [] };
  try {
@@ -17,7 +18,7 @@
      calls++;
      return {ready:true, id:1, rows:[], sections:Array(12).fill('08:00')};
    };
-   S.options.navCourse = true;
+   S.options.navSchedule = true;
    for (let i=0; i<6; i++) {
      nav('settings'); terms=''; await frame();
      let start=performance.now(); nav('archive'); void $('#results').offsetHeight;
@@ -25,14 +26,14 @@
      out.initialCards=$('#results').querySelectorAll('.archive-card').length;
      start=performance.now();
      const search=$('#search'); search.value='归档正文 14'; search.dispatchEvent(new Event('input',{bubbles:true}));
-     await frame(); void $('#results').offsetHeight;
+     await settled(); void $('#results').offsetHeight;
      if(i) out.searchMs.push(Math.round(performance.now()-start));
      require($('#results').textContent.includes('记录 14'),'search results');
    }
    const search=$('#search');
-   search.value='归档正文 1499'; search.dispatchEvent(new Event('input',{bubbles:true})); await frame();
+   search.value='归档正文 1499'; search.dispatchEvent(new Event('input',{bubbles:true})); await settled();
    require($('#results').querySelectorAll('.archive-card').length===1 && $('#results').textContent.includes('记录 1499'),'last record search');
-   search.value=''; search.dispatchEvent(new Event('input',{bubbles:true})); await frame();
+   search.value=''; search.dispatchEvent(new Event('input',{bubbles:true})); await settled();
    let more=$('#archiveMore');
    if(more) {
      const archive=$('#view-archive');

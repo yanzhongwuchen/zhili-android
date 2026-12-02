@@ -11,9 +11,9 @@ function settings(){
  const profile=`<div class="settings-profile"><div class="avatar-circle">智</div><div class="profile-copy"><strong>个人空间（本机保存）</strong><div class="settings-sub">📱 ${S.items.length} 条记录 · 数据保存在此设备</div></div>${btn('导出数据','export','','mini-pill-btn defer')}</div>`;
  return profile+group('功能模块定制（按需开关）',[
    setting('📚 首页显示今日课程','在「今日看板」中展示当天课程卡片与周次','switch','homeCourse',!!o.homeCourse),
-   setting('📅 导航栏显示「课表」入口','在底部悬浮导航栏中添加独立的周课表 Tab','switch','navCourse',!!o.navCourse),
-   S.nativeTimetable?setting('管理课表','多份课表、课程导入、调停课和作息','fullCourse','',null,'打开 ›'):'',
-   o.navCourse||o.homeCourse?setting('学期与节次设置',S.nativeTimetable?'管理开学日期、总周数与当前学期':'开学 '+o.semester+' · 按学期计算单双周','semester'):'',
+   setting('📅 导航栏显示「日程」','在底部查看课程、日程和待办截止时间','switch','navSchedule',o.navSchedule!==false),
+   setting('打开日程','查看本周或单日安排','nav','course',null,'打开 ›'),
+   setting('课程工具','课程列表、导入、调停课和作息','scheduleTools','',null,'打开 ›'),
    setting('🔥 习惯打卡模块','在今日看板中显示每日习惯与连续天数','switch','habits',o.habits!==false),
    setting('🗓️ 添加至手机系统日历','选择一条日程，打开系统日历保存','calendarItems','',null,'选择 ›')
  ])+group('AI 模型与 BYOK 路由（自填 API Key）',[
@@ -31,6 +31,8 @@ function settings(){
    setting('🌓 深浅色外观模式','设置浅色、深色或跟随系统','theme','',null,(lastTheme?'深色':'浅色')+' ›'),
    setting('📱 桌面小组件','添加事项、习惯、快捷记录和课表组件','widget','',null,'选择 ›')
  ])+group('数据备份与导出',[
+   setting('换机备份','保存对话、归档、分类、打卡和全部课表','backupAll'),
+   setting('恢复换机备份','选择本地备份，核对数量后替换设备数据','restoreAll'),
    setting('⬇ 导出归档（Markdown）','生成 .md 文件，兼容 Obsidian / Notion','export','md',null,'导出 ›'),
    setting('⬇ 导出归档（CSV 表格）','可用 Excel / Numbers 直接打开统计','export','csv',null,'导出 ›'),
    setting('自定义分类','新增、排序或修改分类颜色','categories','',null,'管理 ›')
@@ -92,6 +94,7 @@ function viewAction(act,id){
    modal('筛选归档',field('内容类型',select('kind',{'':'全部',...kinds},type))+field('标签',select('tag',options(tags),tag)),btn('手动新建记录','manual','','secondary')+saveButton('应用筛选'),f=>{type=f.get('kind');tag=f.get('tag');closeSheet();draw()});break;
  }
  case 'aiSearch':aiSearch=!aiSearch;renderArchive();$('#search').focus();break;
+ case 'backupAll':case 'restoreAll':api('transfer',{restore:act==='restoreAll'});break;
  case 'subcheck':{
    const [itemId,index]=id.split(',').map(Number),i=byId(itemId);
    mutate('edit',{item:{...i,checks:i.checks.map((c,n)=>n===index?{...c,done:!c.done}:c)}});break;
@@ -157,8 +160,8 @@ function widgetGallery(){
      body=card(title('🔥 本周习惯打卡热力','最长连续 '+Math.max(0,...habits.map(streak))+' 天')+`<div class="w-muted">今日已完成 ${progress} 项习惯</div><div class="heat-bar">${heat}</div>`);
    }
  }else if(!widgetVariant){
-   const board=(S.options.homeCourse||S.options.navCourse)?readOverview(day(),1):null;
-   const courses=S.options.homeCourse||S.options.navCourse?(board?(board.rows||[]):S.items.filter(i=>courseOn(i,day()))).slice(0,2):[];
+   const board=(S.options.homeCourse||S.options.navSchedule!==false)?readOverview(day(),1):null;
+   const courses=S.options.homeCourse||S.options.navSchedule!==false?(board?(board.rows||[]):S.items.filter(i=>courseOn(i,day()))).slice(0,2):[];
    const focus=courses.length?`<div class="w-small-grid">${courses.map(i=>`<div class="w-inset"><small>${esc(i.clock||courseSlot(i))} · ${esc(i.location||'')}</small><b>${esc(i.title)}</b></div>`).join('')}</div>`:`<div class="w-inset">${title('今日专注重点')}${nextBlock}</div>`;
    body=card(title('☀️ 今日总览 · '+shortDate)+focus+title('✅ 今日待办')+taskLines(tasks.slice(0,3))+`<div class="w-heading"><b>🔥 习惯 ${progress}</b>${btn('💬 快捷跟 AI 说','chat','','w-tab')}</div>`);
  }else{
@@ -181,7 +184,7 @@ $('#search').addEventListener('keydown',e=>{
    if(S.busy){notify("上一条请求仍在处理中");return;}
    if(S.file){notify("请先在对话中处理已选择的附件");return;}
    try{
-     api("send",{body:"请根据已归档的记录回答，不创建整理卡："+terms.trim()});
+     chatThrough=null;api("send",{body:"请根据已归档的记录回答，不创建整理卡："+terms.trim()});
      refresh();
      searchTurn=S.messages.filter(m=>m.role==="user").at(-1)?.id||0;
      renderArchive();
@@ -189,3 +192,13 @@ $('#search').addEventListener('keydown',e=>{
 
  }
 });
+
+function scheduleTools(){
+ const sections=[
+   ['课程', [['courses','课程列表'],['main','按节次排课'],['schedules','管理多份课表'],['import','导入课程']]],
+   ['学期安排', [['semester','学期设置'],['routines','节次作息'],['days','调课与停课'],['holidays','节假日']]],
+   ['更多', [['notifications','课前提醒'],['ai','AI 课程助手'],['notes','课程备注'],['appearance','排课视图设置'],['backup','备份与分享'],['about','帮助与许可']]]
+ ];
+ modal('课程工具',sections.map(([heading,rows])=>'<div class="settings-group-title">'+heading+'</div><div class="settings-card">'+
+   rows.map(([route,name])=>setting(name,'','fullCourse',route,null,'›')).join('')+'</div>').join(''));
+}

@@ -51,4 +51,19 @@ class JournalReleasesTest {
             assertEquals(1, calls)
         }
     }
+
+    @Test fun architectureSelectionUsesVerifiedAssetsAndRetainsUniversalFallback() {
+        val universal=release("1.2.3")
+        val extra=universal.substringAfter("\"assets\":[").substringBeforeLast("]").trim()
+            .replace("zhili-1.2.3.apk","zhili-1.2.3-arm64.apk")
+        val both=universal.replace("\"assets\":[","\"assets\":[$extra,")
+        fun selected(arm64:Boolean,json:String)=JournalReleases.latest("1.2.2","github",arm64){json}.release.apk?.name
+        assertEquals("zhili-1.2.3.apk",selected(false,both))
+        assertEquals("zhili-1.2.3-arm64.apk",selected(true,both))
+        assertEquals("zhili-1.2.3.apk",selected(true,universal))
+        val missingArmDigest = both.replaceFirst("\"digest\":", "\"unused\":")
+        assertEquals("zhili-1.2.3.apk", selected(true, missingArmDigest))
+        val armOnly = universal.replace("zhili-1.2.3.apk", "zhili-1.2.3-arm64.apk")
+        assertThrows(IOException::class.java) { selected(false, armOnly) }
+    }
 }

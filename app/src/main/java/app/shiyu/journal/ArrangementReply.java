@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Converts one provider response to suggestions. Records from the prompt remain read-only. */
 final class ArrangementReply {
-    record Attempt(Mind.Result result, boolean needsRepair) {}
+    record Attempt(Mind.Result result, boolean needsRepair, String textWithoutCards) {}
     private static final int LIMIT = 50;
     private static final String[] COMMON = {"tags","location","priority","startAt","endAt","planDate"};
     private static final String[] COURSE = {"clock","weekday","period","periodEnd","firstWeek","lastWeek","parity","teacher","advance"};
@@ -57,7 +57,8 @@ final class ArrangementReply {
                 rows = new JSONArray().put(envelope);
         }
         if (rows == null) return fallback(reply);
-        if (rows.length() == 0 && reply.isEmpty()) return fallback("");
+        if (rows.length() == 0) return reply.isEmpty() ? fallback("") :
+                new Attempt(new Mind.Result(reply,Collections.emptyList()),false,reply);
 
         List<Ledger.Item> cards = new ArrayList<>();
         List<String> notes = new ArrayList<>();
@@ -88,13 +89,13 @@ final class ArrangementReply {
         if (rows.length() > LIMIT) notes.add("本轮处理了前 " + LIMIT + " 项，其余请分批整理。");
         if (reply.isEmpty() && !cards.isEmpty()) reply = "整理出 " + cards.size() + " 张待确认卡片。";
         if (!notes.isEmpty()) reply = (reply + "\n" + String.join("\n",notes)).trim();
-        return new Attempt(new Mind.Result(reply,cards), cards.isEmpty() && invalid > 0 && unlinked == 0);
+        return new Attempt(new Mind.Result(reply,cards), cards.isEmpty() && invalid > 0 && unlinked == 0, "");
     }
 
     private static Attempt fallback(String text) {
         Mind.Result result = text.isEmpty() ? null : new Mind.Result(
                 Mind.clip(text,12000) + "\n\n本轮没有生成整理卡或设置新提醒。", Collections.emptyList());
-        return new Attempt(result,true);
+        return new Attempt(result,true,Mind.clip(text,12000));
     }
 
     private static long id(Object value) {

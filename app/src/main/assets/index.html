@@ -28,7 +28,7 @@
         <div hidden id="todayCourseSection">
           <div class="section-head">
             <div class="section-title">📚 今日课程 <span class="section-count" id="todayCourseCount">0</span></div>
-            <button class="section-action" data-a="nav" data-id="course">查看周课表 ›</button>
+            <button class="section-action" data-a="nav" data-id="course">查看日程 ›</button>
           </div>
           <div id="todayCoursesStrip" class="course-strip"></div>
         </div>
@@ -53,29 +53,25 @@
       <section id="view-course" class="view">
         <div class="page-header">
           <div>
-            <div class="page-title">日历与课表</div>
+            <div class="page-title">日程</div>
             <div class="page-subtitle"></div>
           </div>
           <div class="header-actions">
-            <button class="mini-pill-btn defer" data-a="fullCourse">管理课表</button>
-            <button class="icon-btn" title="导入课表" aria-label="导入课表" data-a="fullCourse" data-id="import">📥</button>
+            <button class="mini-pill-btn defer" data-a="scheduleTools">课程工具</button>
+            <button class="icon-btn" data-a="newAgenda" aria-label="新建日程事项">＋</button>
           </div>
         </div>
-
         <div class="segmented">
-          <button id="seg-timetable" class="seg-btn active" data-a="mode" data-id="week">周课表</button>
-          <button id="seg-timeline" class="seg-btn" data-a="mode" data-id="day">日程时间轴</button>
+          <button id="seg-timetable" class="seg-btn" data-a="mode" data-id="week">周安排</button>
+          <button id="seg-timeline" class="seg-btn" data-a="mode" data-id="day">单日安排</button>
         </div>
-
-        <div id="calTimetablePane">
-          <div class="week-nav">
-            <button class="week-nav-btn" data-a="shift" data-id="-1">‹ 上周</button>
-            <span id="weekLabel"></span>
-            <button class="week-nav-btn" data-a="shift" data-id="1">下周 ›</button>
-          </div>
-          <div id="timetableGrid" class="timetable"></div><div id="clockCourses"></div>
+        <div id="missingSchedule" class="card pad" hidden>组件绑定的课表已不存在。 <button class="link" data-a="activeSchedule">查看当前课表</button></div>
+        <div class="week-nav">
+          <button class="week-nav-btn" data-a="shift" data-id="-1" aria-label="上一周">‹ 上周</button>
+          <button class="week-nav-btn" id="weekLabel" data-a="agendaToday" title="回到今天"></button>
+          <button class="week-nav-btn" data-a="shift" data-id="1" aria-label="下一周">下周 ›</button>
         </div>
-
+        <div id="calTimetablePane"></div>
         <div id="calTimelinePane">
           <div class="day-strip" id="dayStrip"></div>
           <div id="timelineList"></div>

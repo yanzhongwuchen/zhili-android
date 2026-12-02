@@ -13,9 +13,9 @@ import java.nio.charset.StandardCharsets;
 final class Media {
     record Input(String text, JSONArray images) {}
     private static final int EDGE=1440;
-    static Input read(Context c,String uri,String mime)throws Exception {
+    static Input read(Context c,String uri,String mime,Shiyu.Generation job)throws Exception {
         Uri file=Uri.parse(uri);
-        if("https".equals(file.getScheme()))return new Input(readPage(uri),new JSONArray());
+        if("https".equals(file.getScheme()))return new Input(readPage(uri,job),new JSONArray());
         if(!"content".equals(file.getScheme()))throw new IllegalArgumentException("请从文件选择器导入");
         JSONArray pictures=new JSONArray();
         if(mime.startsWith("image/")){
@@ -43,11 +43,12 @@ final class Media {
         }
         return new Input("请根据附件原文整理。",pictures);
     }
-    private static String readPage(String address)throws Exception {
+    private static String readPage(String address,Shiyu.Generation job)throws Exception {
         java.net.URL url=new java.net.URL(address);
         if(!url.getProtocol().equals("https")||url.getUserInfo()!=null||url.getHost().isEmpty())throw new IllegalArgumentException("请填写 HTTPS 网页地址");
         java.net.HttpURLConnection conn=(java.net.HttpURLConnection)url.openConnection();
         try{
+            job.attach(conn);
             conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(10000);conn.setReadTimeout(15000);
             int status=conn.getResponseCode();
             if(status<200||status>=300)throw new IllegalArgumentException("网页返回 "+status+"，请粘贴最终页面地址或正文");
@@ -66,7 +67,7 @@ final class Media {
                 if(raw.trim().isEmpty())throw new IllegalArgumentException("未读取到网页正文，请直接粘贴");
                 return "来源网页 "+address+"\n"+Mind.clip(raw.trim(),24000);
             }
-        }finally{conn.disconnect();}
+        }finally{job.detach();conn.disconnect();}
     }
     private static void add(JSONArray pictures,Bitmap b){
         if(b==null)throw new IllegalArgumentException("图片格式无法读取");

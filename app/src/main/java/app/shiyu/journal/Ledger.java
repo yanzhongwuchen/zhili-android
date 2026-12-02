@@ -5,12 +5,34 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 
 final class Ledger extends SQLiteOpenHelper {
+    static final String OPEN_TASKS = "done=0 AND kind IN ('task','checklist')";
+    static final String ITEM_FIELDS="id,title,detail,category,kind,due,done,source,notified,version,metadata";
+
+    // Keep local dates local. A time-zone change must not shift a date-only deadline.
+    static String plannedTime(String kind, String metadata) {
+        boolean event="event".equals(kind);
+        if (!event && !"task".equals(kind) && !"checklist".equals(kind)) return null;
+        JSONObject fields = Organizer.object(metadata);
+        String[] keys=event?new String[]{"startAt","endAt","planDate"}:new String[]{"endAt","startAt","planDate"};
+        for (String key : keys) {
+            String raw = fields.optString(key);
+            if (raw.isEmpty()) continue;
+            try {
+                return raw.length() == 10 ? LocalDate.parse(raw).toString() : LocalDateTime.parse(raw).toString();
+            } catch (DateTimeParseException ignored) { /* Try the next field in a legacy record. */ }
+        }
+        return null;
+    }
     static class Item {
         long id, due, source, version;
         String title="", detail="", category="生活", kind="task";
@@ -27,11 +49,14 @@ final class Ledger extends SQLiteOpenHelper {
             ContentValues v=new ContentValues();
             v.put("title",title); v.put("detail",detail); v.put("category",category); v.put("kind",kind);
             v.put("due",due); v.put("done",done); v.put("source",source); v.put("notified",notified);
-            v.put("metadata",metadata);v.put("version",version+1); return v;
+            v.put("metadata",metadata);v.put("version",version+1);
+            v.put("deadline_local",plannedTime(kind,metadata));
+            ArchivePage.index(v,title,detail,category,metadata);
+            return v;
         }
     }
     record Message(long id, String role, String body, String state, long at) {}
-    Ledger(Context ctx) { super(ctx,"journal.db",null,4); }
+    Ledger(Context ctx) { super(ctx,"journal.db",null,9);setWriteAheadLoggingEnabled(true); }
     @Override public void onConfigure(SQLiteDatabase db) {db.setForeignKeyConstraintsEnabled(true);}
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE msg(id INTEGER PRIMARY KEY AUTOINCREMENT,role TEXT NOT NULL,body TEXT NOT NULL,state TEXT NOT NULL,at INTEGER NOT NULL)");
@@ -39,6 +64,36 @@ final class Ledger extends SQLiteOpenHelper {
         createLinks(db);
         extend(db);
         createCategories(db);
+        createNoticeLinks(db);
+        addTaskDeadlines(db);
+        addLookupIndexes(db);
+        addArchiveAnswerColumn(db);
+        addPortableSchema(db);
+    }
+    private static void addLookupIndexes(SQLiteDatabase db){
+        db.execSQL("CREATE INDEX item_alarm ON item(done,due)");
+        db.execSQL("CREATE INDEX item_category ON item(category)");
+        db.execSQL("CREATE TABLE archive_revision(value INTEGER NOT NULL)");
+        db.execSQL("INSERT INTO archive_revision VALUES(1)");
+        for(String event:new String[]{"INSERT","UPDATE","DELETE"}){
+            db.execSQL("CREATE TRIGGER revision_after_"+event+" AFTER "+event+
+                    " ON item BEGIN UPDATE archive_revision SET value=value+1; END");
+        }
+    }
+    private static void addTaskDeadlines(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE item ADD COLUMN deadline_local TEXT");
+        // Walk by primary key so updates do not change which records the cursor visits.
+        try(Cursor c=db.rawQuery("SELECT id,kind,metadata FROM item WHERE kind IN ('task','checklist') ORDER BY id",null)){
+            while(c.moveToNext()){
+                String deadline=plannedTime(c.getString(1),c.getString(2));
+                if(deadline!=null)db.execSQL("UPDATE item SET deadline_local=? WHERE id=?",new Object[]{deadline,c.getLong(0)});
+            }
+        }
+        db.execSQL("CREATE INDEX task_deadlines ON item(deadline_local,id DESC) WHERE "+OPEN_TASKS);
+        db.execSQL("CREATE INDEX task_reminder_order ON item((due=0),due,id DESC) WHERE "+OPEN_TASKS+" AND deadline_local IS NULL");
+    }
+    private static void createNoticeLinks(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE course_notice(id TEXT PRIMARY KEY,item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE)");
     }
     private static void createCategories(SQLiteDatabase db){
         db.execSQL("CREATE TABLE category(name TEXT PRIMARY KEY,color TEXT NOT NULL,position INTEGER NOT NULL)");
@@ -55,6 +110,19 @@ final class Ledger extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE message_item(message_id INTEGER NOT NULL REFERENCES msg(id) ON DELETE CASCADE, item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE, PRIMARY KEY(message_id,item_id))");
         db.execSQL("CREATE INDEX message_item_by_item ON message_item(item_id,message_id)");
     }
+    private static void addArchiveAnswerColumn(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE msg ADD COLUMN archive_turn INTEGER");
+    }
+    private static void addPortableSchema(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE category_alias(alias TEXT PRIMARY KEY,name TEXT NOT NULL)");
+        db.execSQL("INSERT INTO category_alias VALUES('学习','学习/课程'),('灵感','灵感笔记'),('健康','生活')");
+        db.execSQL("CREATE TABLE transfer_pending(id INTEGER PRIMARY KEY, payload TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE transfer_alarm(id INTEGER PRIMARY KEY)");
+        db.execSQL("ALTER TABLE item ADD COLUMN search_text TEXT NOT NULL DEFAULT ''");
+        db.execSQL("ALTER TABLE item ADD COLUMN tag_keys TEXT NOT NULL DEFAULT ''");
+        db.execSQL("CREATE INDEX archive_order ON item(done,(due=0),due,id DESC)");
+        ArchivePage.reindex(db,null);
+    }
     public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) {
         if(oldVersion==1) {
             createLinks(db);
@@ -63,6 +131,31 @@ final class Ledger extends SQLiteOpenHelper {
         }
         if(oldVersion<=2)extend(db);
         if(oldVersion<=3)createCategories(db);
+        if(oldVersion<5)createNoticeLinks(db);
+        if(oldVersion<6)addTaskDeadlines(db);
+        if(oldVersion<7)addLookupIndexes(db);
+        if(oldVersion<8){
+            addArchiveAnswerColumn(db);
+            try(Cursor rows=db.rawQuery("SELECT id,metadata FROM item WHERE kind='event' ORDER BY id",null)){
+                while(rows.moveToNext()){
+                    String planned=plannedTime("event",rows.getString(1));
+                    if(planned!=null)db.execSQL("UPDATE item SET deadline_local=? WHERE id=?",new Object[]{planned,rows.getLong(0)});
+                }
+            }
+        }
+        if(oldVersion<9)addPortableSchema(db);
+    }
+    List<Long> reviewIds(boolean firstOnly){
+        java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+        LocalDate tomorrow=LocalDate.now(zone).plusDays(1);
+        String query="SELECT id FROM item WHERE done=0 AND kind IN ('task','event','checklist') AND "+
+                "(deadline_local<? OR (deadline_local IS NULL AND due<?))"+(firstOnly?" LIMIT 1":"");
+        List<Long> result=new ArrayList<>();
+        try(Cursor rows=getReadableDatabase().rawQuery(query,new String[]{tomorrow.toString(),
+                Long.toString(tomorrow.atStartOfDay(zone).toInstant().toEpochMilli())})){
+            while(rows.moveToNext())result.add(rows.getLong(0));
+        }
+        return result;
     }
     void link(long messageId,long itemId) {
         getWritableDatabase().execSQL("INSERT OR IGNORE INTO message_item VALUES (?,?)",new Object[]{messageId,itemId});
@@ -102,6 +195,16 @@ final class Ledger extends SQLiteOpenHelper {
         }return titles.toString();
     }
     long countItems(){return android.database.DatabaseUtils.queryNumEntries(getReadableDatabase(),"item");}
+    boolean hasOpenTitle(String title) {
+        SQLiteDatabase sql=getReadableDatabase();
+        try(Cursor c=sql.rawQuery("SELECT 1 FROM item WHERE done=0 AND title=? LIMIT 1",new String[]{title})){
+            if(c.moveToFirst())return true;
+        }
+        try(Cursor c=sql.rawQuery("SELECT payload FROM draft",null)){
+            while(c.moveToNext())if(title.equals(Organizer.object(c.getString(0)).optString("title")))return true;
+        }
+        return false;
+    }
     List<Item> contextItems(long first,long last) {
         String sql="SELECT i.* FROM item i LEFT JOIN (SELECT item_id,MAX(message_id) AS last_msg FROM message_item WHERE message_id BETWEEN ? AND ? GROUP BY item_id) r ON r.item_id=i.id ORDER BY r.last_msg DESC,i.done,CASE WHEN i.due=0 THEN 1 ELSE 0 END,i.due,i.id DESC LIMIT 120";
         ArrayList<Item> result=new ArrayList<>();
@@ -115,7 +218,7 @@ final class Ledger extends SQLiteOpenHelper {
     }
     List<Item> list(String where, String... args) {
         ArrayList<Item> out=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT * FROM item WHERE "+where+" ORDER BY done, CASE WHEN due=0 THEN 1 ELSE 0 END,due,id DESC",args)){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT "+ITEM_FIELDS+" FROM item WHERE "+where+" ORDER BY done,(due=0),due,id DESC",args)){
             while(c.moveToNext()) out.add(new Item(c));
         }
         return out;

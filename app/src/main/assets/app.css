@@ -498,6 +498,10 @@
     }
 
     /* Timeline View */
+    .agenda-date { appearance: none; border: 0; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 650; color: var(--text-secondary); padding: 8px 0; background: transparent; }
+    .agenda-group + .agenda-group { margin-top: 16px; }
+    .agenda-done .tl-title { text-decoration: line-through; color: var(--text-muted); }
+    .timeline-item .tl-card { text-align: start; min-width: 0; overflow-wrap: anywhere; }
     .day-strip {
       display: flex;
       justify-content: space-between;

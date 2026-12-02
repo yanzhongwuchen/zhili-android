@@ -4,11 +4,12 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import app.van.timetable.MainActivity
 import app.van.timetable.data.JournalLink
 import app.van.timetable.domain.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.*
@@ -17,6 +18,7 @@ import java.time.temporal.TemporalAdjusters
 /** A confirmed archive card is an input to the timetable. Timetable-only edits own
  * recurrence exceptions, extra sessions, notes by week, holidays and import history. */
 class JournalTimetable(private val app: Shiyu) {
+    internal val transferLock = Mutex()
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val main = Handler(Looper.getMainLooper())
     private val alarmOwners = app.getSharedPreferences("timetable-links", 0)
@@ -34,7 +36,7 @@ class JournalTimetable(private val app: Shiyu) {
         app.scope.launch {
             for (ignored in requests) {
                 try {
-                    synchronize()
+                    transferLock.withLock { if (!app.restoring) synchronize() }
                     problem = ""
                 } catch (e: CancellationException) {
                     throw e
@@ -165,11 +167,11 @@ class JournalTimetable(private val app: Shiyu) {
             sessions=s.sessions.filterNot { it.id==sid }+session, maxWeeks=maxOf(s.maxWeeks,session.weeks.maxOrNull()?:1))
     }
 
-    fun overview(date: String, days: Int): JSONObject {
+    @JvmOverloads fun overview(date: String, days: Int, scheduleId: String = ""): JSONObject {
         val (all,prefs) = state ?: return JSONObject().put("ready",false)
-        val s = all.find { it.id==prefs.activeScheduleId }
+        val s = all.find { it.id==scheduleId.ifBlank { prefs.activeScheduleId.orEmpty() } }
         val out = JSONObject().put("ready",true).put("error",problem)
-        if (s==null) return out
+        if (s==null) return out.put("missingSchedule", scheduleId.isNotBlank() && problem.isBlank())
         val from = LocalDate.parse(date)
         val rows = JSONArray()
         repeat(days.coerceIn(1,7)) { n ->
@@ -202,7 +204,7 @@ class JournalTimetable(private val app: Shiyu) {
     }
 
     fun launch(activity: Home, args: JSONObject) {
-        val intent=Intent(activity,MainActivity::class.java)
+        val intent=Intent(activity,ScheduleActivity::class.java)
         for (k in listOf("scheduleId","courseId","sessionId","date","originalDate","route"))
             if(args.optString(k).isNotBlank())intent.putExtra(k,args.getString(k))
         val archiveId=args.optLong("item")

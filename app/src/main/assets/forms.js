@@ -7,15 +7,17 @@ const saveButton=t=>`<button type="submit" class="primary-btn">${esc(t)}</button
 const checkline=(name,label,checked)=>`<label class="selectline"><input name="${name}" type="checkbox" ${checked?'checked':''}>${esc(label)}</label>`;
 const group=(a,b)=>`<div class="grid2">${a}${b}</div>`;
 function extras(i,kind){
- const at=field(kind==='event'?'开始时间':'计划 / 截止时间',input('startAt',i.startAt||'', 'datetime-local'));
- const end=field('结束时间',input('endAt',i.endAt||'','datetime-local'));
+ const at=field('开始时间',input('startAt',i.startAt||'', 'datetime-local','step="any"'));
+ const end=field('结束时间',input('endAt',i.endAt||'','datetime-local','step="any"'));
  const clock=field('每日提醒时刻',input('clock',i.clock||'','time'));
  if(kind==='course')return group(field('星期',select('weekday',{'1':'周一','2':'周二','3':'周三','4':'周四','5':'周五','6':'周六','7':'周日'},i.weekday||1)),field('周次规则',select('parity',{all:'每周',odd:'单周',even:'双周'},i.parity||'all')))+group(field('开始节次',input('period',i.period||1,'number','min="1" max="24" required')),field('结束节次',input('periodEnd',i.periodEnd||i.period||1,'number','min="1" max="24" required')))+group(field('起始周',input('firstWeek',i.firstWeek||1,'number','min="1" max="53" required')),field('结束周',input('lastWeek',i.lastWeek||16,'number','min="1" max="53" required')))+group(field('上课时刻',input('clock',i.clock||'','time')),field('提前提醒（分钟）',input('advance',i.advance||0,'number','min="0" max="1440"')))+field('任课教师',input('teacher',i.teacher||''));
  if(kind==='habit')return field('频率',select('frequency',{daily:'每天',weekdays:'工作日'},i.frequency||'daily'))+clock;
  const reminder=field('系统提醒时间',input('due',i.due?local(i.due):'','datetime-local'));
- if(kind==='task')return field('仅指定日期（可选）',input('planDate',i.planDate||'','date'))+at+field('优先级',select('priority',{普通:'普通',高:'高',低:'低'},i.priority||'普通'))+reminder;
- if(kind==='event')return at+end+reminder;
- if(kind==='checklist')return field('清单子项（每行一项）',area('checks',(i.checks||[]).map(c=>c.text).join('\n'),4))+reminder;
+ const date=input('planDate',i.startAt||i.endAt?'':i.planDate||'','date');
+ const deadline=(i.startAt&&i.endAt?at:'')+field('截止时间',input('endAt',i.endAt||i.startAt||'','datetime-local','step="any"'))+field('仅指定截止日期',date);
+ if(kind==='task')return deadline+field('优先级',select('priority',{普通:'普通',高:'高',低:'低'},i.priority||'普通'))+reminder;
+ if(kind==='event')return at+end+field('仅指定日期',date)+reminder;
+ if(kind==='checklist')return field('清单子项（每行一项）',area('checks',(i.checks||[]).map(c=>c.text).join('\n'),4))+deadline+reminder;
  return reminder;
 }
 function editor(i,draft=0){
@@ -26,13 +28,24 @@ function editor(i,draft=0){
  item.tags=[...new Set(f.get('tags').split(/[\s,，#]+/).filter(Boolean))];
  for(const k of ['startAt','endAt','planDate','priority','frequency','teacher','parity','clock']){if(f.has(k))item[k]=f.get(k);else delete item[k]}
  for(const k of ['weekday','period','periodEnd','firstWeek','lastWeek','advance']){if(f.has(k))item[k]=Number(f.get(k));else delete item[k]}
- if(item.startAt&&item.endAt&&item.startAt>item.endAt)throw Error('结束时间须晚于开始时间');
+ if(item.startAt&&item.endAt&&Date.parse(item.startAt)>Date.parse(item.endAt))throw Error('结束时间须晚于开始时间');
+ if(item.endAt||item.startAt)delete item.planDate;
  if(item.periodEnd<item.period||item.lastWeek<item.firstWeek)throw Error('结束节次或结束周不能早于起始值');
  item.due=f.get('due')?(i.due&&local(i.due)===f.get('due')?i.due:Date.parse(f.get('due'))):0;
  if(f.has('checks'))item.checks=f.get('checks').split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({text:t,done:(i.checks||[]).some(c=>c.text===t&&c.done)}));
  mutate('edit',{item,draft},draft?'已更新待确认卡片':'已保存');closeSheet();
  });
  sheet.querySelector('[name=kind]').addEventListener('change',e=>$('#extras').innerHTML=extras(i,e.target.value));
+ $('#extras').addEventListener('input',({target})=>{
+   if(!target.value)return;
+   const controls=target.form.elements;
+   if(target.name==='planDate'){
+     if(controls.startAt)controls.startAt.value='';
+     if(controls.endAt)controls.endAt.value='';
+   }else if((target.name==='startAt'||target.name==='endAt')&&controls.planDate){
+     controls.planDate.value='';
+   }
+ });
 }
 function md(s){
  return String(s||'').split(/```/).map((part,n)=>n%2?`<pre><code>${esc(part.trim())}</code></pre>`:esc(part).replace(/^#{1,4} (.+)$/gm,'<strong>$1</strong>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/^[-*] /gm,'• ')).join('');
@@ -44,10 +57,11 @@ function detail(id){
  const opts=Object.fromEntries(categories().map(c=>[c,c]));
  const form=field("标题",input("title",record.title,"text",'required maxlength="240"'))+field("分类",select("category",opts,record.category))+field("Markdown 正文 / 备注",area("detail",record.detail||""));
  const checks=(record.checks||[]).map((c,n)=>checkline("check-"+n,c.text,c.done)).join("");
- const original=S.messages.find(m=>m.id===record.source);
+ const original=record.source&&(S.messages.find(m=>m.id===record.source)||api('messageSource',{id:record.source}));
  const sourceName=original?'来自 AI 对话 · '+stamp(original.at):'手动创建';
  const footer=(record.source?btn("💬 查看原对话","source",record.source,"source-pill"):"");
- modal("编辑记录（支持 Markdown）",form+checks+`<div class="detail-tools"><span>来源锚点：${esc(sourceName)}</span><details><summary>更多操作</summary>${extra}${record.kind==="event"&&moment(record)?btn("添加到系统日历","calendar",record.id) :""}<div class="detail"></div></details></div>`,saveButton("保存修改"),f=>{
+ const timing=itemTimes(record).map(([label,value])=>`<div class="form-group"><span class="form-label">${esc(label)}</span>${esc(value)}</div>`).join('');
+ modal("编辑记录（支持 Markdown）",form+checks+timing+`<div class="detail-tools"><span>来源锚点：${esc(sourceName)}</span><details><summary>更多操作</summary>${extra}${record.kind==="event"&&moment(record)?btn("添加到系统日历","calendar",record.id) :""}<div class="detail"></div></details></div>`,saveButton("保存修改"),f=>{
  const item={...record,title:f.get("title").trim(),category:f.get("category"),detail:f.get("detail")};
  if(record.checks)item.checks=record.checks.map((c,n)=>({...c,done:f.has("check-"+n)}));
  mutate("edit",{item},"已保存修改");closeSheet();
@@ -68,7 +82,7 @@ function courseDetail(i){
    (i.clock?'<p class="hint">上课 '+esc(i.clock)+'</p>':'')+
    (i.due?'<p class="hint">下次提醒 '+esc(stamp(i.due))+'</p>':'')+
    '<div class="detail">'+md(i.detail)+'</div>'+sourcePill(i);
- modal("📚 课程详情",body+(S.nativeTimetable?btn("在课表中查看","archiveCourse",i.id,"secondary"):""),btn("删除","delete",i.id,"danger")+btn("编辑课程","edit",i.id,"primary-btn"));
+ modal("📚 课程详情",body+(S.nativeTimetable?btn("查看课程与调课","archiveCourse",i.id,"secondary"):""),btn("删除","delete",i.id,"danger")+btn("编辑课程","edit",i.id,"primary-btn"));
 }
 function prefs(changes,msg){mutate('options',{options:{...S.options,...changes}},msg)}
 const providerBases={
@@ -166,12 +180,14 @@ function exportDialog(defaultFormat){
  if(!items.length)throw Error('所选分类暂无记录');
  const checks=i=>(i.checks||[]).map(c=>`- [${c.done?'x':' '}] ${c.text}`).join('\n');
  const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
- const text=format==='md'?'# 智理归档\n\n'+items.map(i=>`## ${i.title}\n\n${kinds[i.kind]} · ${i.category} · ${i.done?'已完成':'已记录'}\n\n${(i.tags||[]).map(t=>'#'+t).join(' ')}\n\n${i.detail}\n${checks(i)}${i.due?'\n提醒 '+local(i.due):''}${i.source?'\n\n原话：'+(S.messages.find(m=>m.id===i.source)?.body||''):''}`).join('\n\n'):'\uFEFF'+[['标题','类型','分类','正文','提醒','完成','标签','清单','来源消息'],...items.map(i=>[i.title,kinds[i.kind],i.category,i.detail,i.due?local(i.due):'',i.done?'是':'否',(i.tags||[]).join(' '),checks(i),i.source||''])].map(r=>r.map(cell).join(',')).join('\r\n');
+ const sources=format==='md'?new Map(api('exportSources',{category}).map(m=>[m.id,m.body])):null;
+ const text=format==='md'?'# 智理归档\n\n'+items.map(i=>`## ${i.title}\n\n${kinds[i.kind]} · ${i.category} · ${i.done?'已完成':'已记录'}\n\n${(i.tags||[]).map(t=>'#'+t).join(' ')}\n\n${i.detail}\n${checks(i)}${i.due?'\n提醒 '+local(i.due):''}${i.source?'\n\n原话：'+(sources.get(i.source)||''):''}`).join('\n\n'):'\uFEFF'+[['标题','类型','分类','正文','提醒','完成','标签','清单','来源消息'],...items.map(i=>[i.title,kinds[i.kind],i.category,i.detail,i.due?local(i.due):'',i.done?'是':'否',(i.tags||[]).join(' '),checks(i),i.source||''])].map(r=>r.map(cell).join(',')).join('\r\n');
  api('export',{format,text});closeSheet();
  });
 }
 function reviewPanel(){
- const items=S.items.filter(i=>!i.done&&['task','event','checklist'].includes(i.kind)&&(!moment(i)||moment(i)<day(1).getTime()));
+ const ids=new Set(api('reviewIds'));
+ const items=S.items.filter(i=>ids.has(i.id));
  modal('晚间复盘',items.length?items.map(i=>`<div class="card pad"><strong>${esc(i.title)}</strong><div class="actions">${btn('顺延到明天','defer',i.id)}${btn('拆成小步骤','breakdown',i.id)}${btn('查看','detail',i.id)}</div></div>`).join(''):empty('当日事项已处理完毕'),btn('关闭','close','','secondary'));
 }
 function formAction(a,id){
@@ -180,18 +196,27 @@ function formAction(a,id){
  case 'delete':{const i=byId(id);modal('删除记录',`<p>删除「${esc(i.title)}」并取消它的提醒？</p>`,btn('取消','close','','secondary')+saveButton('确认删除'),()=>{mutate('remove',{id:Number(id)},'已删除');closeSheet()});break}
  case 'profile':profile(id);break;
  case 'reviewMode':modal('整理卡片展示',field('展示方式',select('reviewMode',{live:'回复下方显示',batch:'整理后打开批量确认'},S.options.reviewMode||'live')),saveButton('保存'),f=>{prefs({reviewMode:f.get('reviewMode')});closeSheet()});break;
- case 'switch':prefs({[id]:id==='habits'?S.options.habits===false:!S.options[id]});break;
+ case 'switch':prefs({[id]:['habits','navSchedule'].includes(id)?S.options[id]===false:!S.options[id]});break;
  case 'reviewOptions':{
  const o=S.options;
  modal('晚间复盘与免打扰',checkline('review','每天提醒我复盘',!!o.review)+field('复盘时间',input('reviewTime',o.reviewTime||'21:30','time','required'))+checkline('quiet','免打扰时段内跳过复盘通知',!!o.quiet)+group(field('免打扰开始',input('quietStart',o.quietStart||'23:00','time','required')),field('免打扰结束',input('quietEnd',o.quietEnd||'07:30','time','required'))),saveButton('保存'),f=>{mutate('reviewOptions',{options:{...o,review:f.has('review'),reviewTime:f.get('reviewTime'),quiet:f.has('quiet'),quietStart:f.get('quietStart'),quietEnd:f.get('quietEnd')}},'提醒策略已保存');closeSheet()});break;
  }
  case 'reviewPanel':reviewPanel();break;
  case 'defer':{
- const i=byId(id),tomorrow=day(1),move=t=>{const d=t?new Date(t):new Date();return new Date(tomorrow.getFullYear(),tomorrow.getMonth(),tomorrow.getDate(),d.getHours(),d.getMinutes()).getTime()};
- const start=Date.parse(i.startAt),end=Date.parse(i.endAt),base=Number.isFinite(start)?start:moment(i);
- const next=move(base);const update={...i,startAt:local(next)};
- if(i.due)update.due=base?next+(i.due-base):move(i.due);
- if(Number.isFinite(end))update.endAt=local(next+(end-(base||end)));
+ const i=byId(id),tomorrow=day(1),base=moment(i),update={...i};
+ const next=new Date(base);
+ next.setFullYear(tomorrow.getFullYear(),tomorrow.getMonth(),tomorrow.getDate());
+ const delta=next.getTime()-base;
+ function shifted(value){
+   const d=new Date(Date.parse(value)+delta);
+   const fraction=d.getMilliseconds()?'.'+String(d.getMilliseconds()).padStart(3,'0'):'';
+   return local(d)+(d.getSeconds()||fraction?':'+pad(d.getSeconds())+fraction:'');
+ }
+ if(i.startAt)update.startAt=shifted(i.startAt);
+ if(i.endAt)update.endAt=shifted(i.endAt);
+ if(i.planDate)update.planDate=ymd(tomorrow);
+ if(i.due)update.due=i.due+delta;
+ if(!base)update.planDate=ymd(tomorrow);
  mutate('edit',{item:update},'已顺延到明天');if(sheet.open)reviewPanel();break;
  }
  case 'breakdown':{const i=byId(id);if(!S.text.active)throw Error('请先在设置中接入文本模型');closeSheet();nav('chat');replyTarget=i.id;$('#input').value='请帮我把这件事拆成可执行的小步骤，整理为一张清单。';send();break}

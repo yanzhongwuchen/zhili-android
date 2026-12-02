@@ -20,14 +20,18 @@ import java.util.concurrent.FutureTask;
 public class Home extends Activity {
     WebView web;
     Shiyu app;
-    private String exportBody="", pickedUri="",pickedName="",pickedType="";
+    private String exportToken, pickedUri="",pickedType="";
+    private volatile String pickedName="";
+    private static final java.util.concurrent.ExecutorService exportWriter=java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean ready;
     private final java.util.concurrent.ExecutorService profileWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private java.util.concurrent.Future<?> profileJob;
+    private final java.util.concurrent.ExecutorService archiveWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> archiveJob;
     private static final int PICK=4,EXPORT=5;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);app=(Shiyu)getApplication();
-        if(saved!=null){pickedUri=saved.getString("uri","");pickedName=saved.getString("name","");pickedType=saved.getString("mime","");exportBody=saved.getString("export","");}
+        if(saved!=null){pickedUri=saved.getString("uri","");pickedName=saved.getString("name","");pickedType=saved.getString("mime","");exportToken=saved.getString("exportToken");}
         FrameLayout frame=new FrameLayout(this);
         try{web=new WebView(this);}catch(RuntimeException unavailable){
             TextView help=new TextView(this);help.setPadding(44,100,44,44);help.setTextSize(18);
@@ -47,7 +51,7 @@ public class Home extends Activity {
         web.addJavascriptInterface(new Bridge(),"Device");web.loadUrl("file:///android_asset/index.html");
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::back);
     }
-    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("uri",pickedUri);b.putString("name",pickedName);b.putString("mime",pickedType);}
+    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("uri",pickedUri);b.putString("name",pickedName);b.putString("mime",pickedType);b.putString("exportToken",exportToken);}
     void js(String s){if(ready)web.evaluateJavascript(s,null);}
     void refresh(){js("refresh()");}
     void route(){Intent i=getIntent();if(!ready||i==null)return;
@@ -59,7 +63,8 @@ public class Home extends Activity {
                 case "item":js("openTarget("+i.getLongExtra("item",0)+",false)");break;
                 case "manual":js("action('manual')");break;
                 case "paste":js("action('paste')");break;
-                case "course":app.timetable.launch(this,new JSONObject());break;
+                case "course":case "schedule":
+                    js("closeSheet();openAgenda("+JSONObject.quote(i.getStringExtra("date")==null?"":i.getStringExtra("date"))+","+JSONObject.quote(i.getStringExtra("scheduleId")==null?"":i.getStringExtra("scheduleId"))+")");break;
                 case "archive":js("closeSheet();nav('archive')");break;
                 case "today":js("closeSheet();nav('today')");break;
             }
@@ -75,14 +80,42 @@ public class Home extends Activity {
     @Override public void onPause(){app.observer=null;super.onPause();}
     void back(){if(!ready){finish();return;}web.evaluateJavascript("goBack()",v->{if(!"true".equals(v))finish();});}
     @Override public void onBackPressed(){back();}
-    @Override public void onDestroy(){ready=false;profileWorker.shutdownNow();if(web!=null){web.removeJavascriptInterface("Device");web.destroy();}super.onDestroy();}
+    @Override public void onDestroy(){ready=false;archiveWorker.shutdownNow();profileWorker.shutdownNow();if(web!=null){web.removeJavascriptInterface("Device");web.destroy();}super.onDestroy();}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     final class Bridge {
+        @JavascriptInterface public void archivePage(int request,String raw){
+            if(archiveJob!=null)archiveJob.cancel(false);
+            archiveJob=archiveWorker.submit(()->{
+                JSONObject result;
+                try{result=ArchivePage.read(app.db,new JSONObject(raw));}
+                catch(Exception failure){result=new JSONObject();try{result.put("error","读取归档失败，请重试");}catch(JSONException ignored){}}
+                String response="archiveResult("+request+","+JSONObject.quote(result.toString())+")";
+                runOnUiThread(()->js(response));
+            });
+        }
         @JavascriptInterface public String call(String op,String raw){
-            FutureTask<String> task=new FutureTask<>(()->{
-                JSONObject response=new JSONObject();try{response.put("value",act(op,new JSONObject(raw)));}
-                catch(Exception e){response.put("error",e.getMessage()==null?"操作未完成":e.getMessage());}return response.toString();});
-            runOnUiThread(task);try{return task.get();}catch(Exception e){return "{\"error\":\"页面已关闭\"}";}
+            JSONObject response=new JSONObject();
+            File staged=null;
+            try{
+                JSONObject p=new JSONObject(raw);
+                if(op.equals("export")){
+                    staged=File.createTempFile("archive-",".tmp",getCacheDir());
+                    try(Writer out=new OutputStreamWriter(new FileOutputStream(staged),StandardCharsets.UTF_8)){out.write(p.getString("text"));}
+                    p.remove("text");p.put("token",staged.getName());
+                }
+                if(op.equals("state")||op.equals("courseOverview")||op.equals("messagePage")||op.equals("messageSource")||op.equals("exportSources")||op.equals("reviewIds")){
+                    response.put("value",act(op,p));
+                }else{
+                    FutureTask<Object> task=new FutureTask<>(()->act(op,p));
+                    runOnUiThread(task);
+                    try{response.put("value",task.get());}
+                    catch(java.util.concurrent.ExecutionException e){throw e.getCause() instanceof Exception cause?cause:e;}
+                }
+                staged=null;
+            }catch(Exception e){
+                try{response.put("error",e.getMessage()==null?"操作未完成":e.getMessage());}catch(JSONException ignored){}
+            }finally{if(staged!=null)staged.delete();}
+            return response.toString();
         }
     }
     private void checkProfile(Keys.Connection config,boolean list,boolean vision,int id){
@@ -109,7 +142,13 @@ public class Home extends Activity {
     }
     Object act(String op,JSONObject p)throws Exception{
         Organizer o=app.org;long id=p.optLong("id");
+        if(app.restoring&&!java.util.Arrays.asList("state","courseOverview","reviewIds","theme","transfer").contains(op))
+            throw new IllegalStateException("换机恢复尚未完成，请在设置中打开恢复数据");
         switch(op){
+            case "transfer":{
+                startActivity(new Intent(this,TransferActivity.class).putExtra("restore",p.optBoolean("restore")));return true;
+            }
+            case "reviewIds":return new JSONArray(app.db.reviewIds(false));
             case "widgetList":return widgetList();
             case "pinWidget":{
                 android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(this);
@@ -126,10 +165,20 @@ public class Home extends Activity {
             case "checkUpdate":app.updates.check();return true;
             case "downloadUpdate":app.updates.download();return true;
             case "installUpdate":app.updates.install(this);return true;
-            case "state":return o.snapshot().put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
+            case "messagePage":return o.messagePage(p.getLong("through"),50);
+            case "messageSource":{
+                String key=Long.toString(id);
+                return o.rows("SELECT id,body,at,(SELECT MAX(id) FROM (SELECT id FROM msg WHERE id>=? ORDER BY id LIMIT 20)) AS through FROM msg WHERE id=?",key,key).optJSONObject(0);
+            }
+            case "exportSources":{
+                String category=p.optString("category");
+                String query="SELECT m.id,m.body FROM msg m WHERE m.id IN (SELECT source FROM item WHERE source>0";
+                return category.isEmpty()?o.rows(query+")"):o.rows(query+" AND category=?)",category);
+            }
+            case "state":return o.snapshot(p.optLong("through",Long.MAX_VALUE),p.optInt("count",50),p.optLong("itemRevision",-1)).put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
                 .put("build",getPackageManager().getPackageInfo(getPackageName(),0).versionCode).put("file",pickedName).put("reduceMotion", !android.animation.ValueAnimator.areAnimatorsEnabled()).put("systemDark",
                 (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES);
-            case "courseOverview":return app.timetable.overview(p.getString("date"),p.optInt("days",1));
+            case "courseOverview":return app.timetable.overview(p.getString("date"),p.optInt("days",1),p.optString("scheduleId"));
             case "openTimetable":app.timetable.launch(this,p);return true;
             case "send":{
                 long retry=p.optLong("retry");String body=retry>0?app.db.source(retry):p.optString("body").trim();
@@ -141,6 +190,7 @@ public class Home extends Activity {
                     getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(web.getWindowToken(),0);
                 }break;
             }
+            case "stop":app.cancel(id);return true;
             case "edit":o.edit(p.getJSONObject("item"),p.optLong("draft"));break;
             case "accept":o.accept(p.getJSONArray("ids"),p.optString("category"));break;
             case "dismiss":o.sql().delete("draft","id=?",new String[]{""+id});break;
@@ -188,7 +238,9 @@ public class Home extends Activity {
             case "unfile":pickedName="";pickedUri="";pickedType="";break;
             case "sourceFile":{
                 JSONArray found=o.rows("SELECT uri,mime FROM attachment WHERE message=?",""+id);if(found.length()>0){
-                    JSONObject f=found.getJSONObject(0);Uri uri=Uri.parse(f.getString("uri"));
+                    JSONObject f=found.getJSONObject(0);
+                    if(f.optString("uri").isEmpty())throw new IllegalArgumentException("原附件在旧设备上，请在新设备重新选择文件");
+                    Uri uri=Uri.parse(f.getString("uri"));
                     Intent open=new Intent(Intent.ACTION_VIEW);if("https".equals(uri.getScheme()))open.setData(uri);else open.setDataAndType(uri,f.getString("mime")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(open);}break;
             }
             case "calendar":{
@@ -196,8 +248,10 @@ public class Home extends Activity {
                 if(p.optLong("end")>0)event.putExtra(CalendarContract.EXTRA_EVENT_END_TIME,p.getLong("end"));startActivity(event);break;
             }
             case "export":{
-                boolean csv=p.optString("format").equals("csv");exportBody=p.getString("text");
-                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(csv?"text/csv":"text/markdown").putExtra(Intent.EXTRA_TITLE,"智理归档."+(csv?"csv":"md")),EXPORT);break;
+                if(exportToken!=null)throw new IllegalStateException("请先完成当前导出");
+                boolean csv=p.optString("format").equals("csv");
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(csv?"text/csv":"text/markdown").putExtra(Intent.EXTRA_TITLE,"智理归档."+(csv?"csv":"md")),EXPORT);
+                exportToken=p.getString("token");return true;
             }
             case "theme":{
                 boolean dark=p.optBoolean("dark");int bg=Color.parseColor(dark?"#0D1117":"#F7F8FA");((View)web.getParent()).setBackgroundColor(bg);
@@ -227,14 +281,32 @@ public class Home extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result){super.onRequestPermissionsResult(request,permissions,result);app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
     @Override protected void onActivityResult(int req,int result,Intent data){
-        super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        super.onActivityResult(req,result,data);
+        if(req==EXPORT){
+            String token=exportToken;exportToken=null;
+            boolean save=result==RESULT_OK&&data!=null&&data.getData()!=null;
+            if(token==null){if(save)toast("导出内容已失效，请重新导出");return;}
+            File staged=new File(getCacheDir(),token);
+            if(!save){staged.delete();return;}
+            Uri dest=data.getData();
+            exportWriter.execute(()->{
+                String message="已导出";
+                try(InputStream in=new FileInputStream(staged);OutputStream out=getContentResolver().openOutputStream(dest,"wt")){
+                    if(out==null)throw new IOException("无法打开保存位置");
+                    byte[] bytes=new byte[16384];int count;
+                    while((count=in.read(bytes))!=-1)out.write(bytes,0,count);
+                }catch(Exception e){message="文件导出失败："+e.getMessage();}
+                finally{staged.delete();}
+                String notice=message;runOnUiThread(()->Toast.makeText(app,notice,Toast.LENGTH_LONG).show());
+            });return;
+        }
+        if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         try{
             if(req==PICK){getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 pickedUri=uri.toString();pickedType=getContentResolver().getType(uri);if(pickedType==null)pickedType="text/plain";pickedName="附件";
                 try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())pickedName=c.getString(0);}refresh();
-            }else if(req==EXPORT){if(exportBody.isEmpty())throw new IOException("请重新选择导出");
-                try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(exportBody.getBytes(StandardCharsets.UTF_8));}exportBody="";toast("已导出");}
+            }
         }catch(Exception e){toast("文件操作失败："+e.getMessage());}
     }
 }

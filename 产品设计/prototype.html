@@ -1,0 +1,3168 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>智理 · AI 对话整理与提醒助手原型</title>
+  <style>
+    :root {
+      --bg-outer: #eef1f6;
+      --bg-app: #f7f8fa;
+      --bg-card: #ffffff;
+      --bg-card-subtle: #f2f4f8;
+      --bg-nav: rgba(255, 255, 255, 0.92);
+      --text-primary: #111827;
+      --text-secondary: #6b7280;
+      --text-muted: #9ca3af;
+      --border: #e5e7eb;
+      --border-subtle: rgba(17, 24, 39, 0.06);
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.1);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.1);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.12);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.12);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.1);
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --shadow-phone: 0 24px 64px rgba(15, 23, 42, 0.18), 0 0 0 10px #1f2937, 0 0 0 12px #374151;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    [data-theme="dark"] {
+      --bg-outer: #090c10;
+      --bg-app: #0d1117;
+      --bg-card: #161b22;
+      --bg-card-subtle: #21262d;
+      --bg-nav: rgba(22, 27, 34, 0.92);
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --border: #30363d;
+      --border-subtle: rgba(255, 255, 255, 0.07);
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.15);
+      --success: #34d399;
+      --success-soft: rgba(52, 211, 153, 0.16);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.16);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.16);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --shadow-phone: 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 0 10px #27272a, 0 0 0 12px #3f3f46;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg-outer);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 12px;
+      transition: background 0.25s ease;
+    }
+
+    /* Desktop Prototype Control Bar */
+    .demo-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      background: var(--bg-card);
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      max-width: 720px;
+    }
+    .demo-toolbar .label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-right: 4px;
+    }
+    .demo-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card-subtle);
+      color: var(--text-primary);
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 500;
+      transition: all 0.15s ease;
+    }
+    .demo-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Phone Frame */
+    .phone-frame {
+      width: 390px;
+      height: 820px;
+      background: var(--bg-app);
+      border-radius: 44px;
+      box-shadow: var(--shadow-phone);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.25s ease;
+    }
+
+    @media (max-width: 460px) {
+      body { padding: 0; background: var(--bg-app); }
+      .demo-toolbar { display: none; }
+      .phone-frame {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+
+    /* Status Bar */
+    .status-bar {
+      height: 44px;
+      padding: 12px 24px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      position: relative;
+      z-index: 20;
+      background: var(--bg-app);
+    }
+    .dynamic-island {
+      width: 104px;
+      height: 26px;
+      background: #000;
+      border-radius: 999px;
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+    }
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    /* Simulated iOS Push Banner */
+    .push-banner {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 12px 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+      z-index: 100;
+      transform: translateY(-150%);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    [data-theme="dark"] .push-banner {
+      background: rgba(30, 36, 44, 0.96);
+    }
+    .push-banner.show {
+      transform: translateY(0);
+    }
+    .push-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .push-app {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .push-app-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .push-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .push-body {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+      margin-bottom: 10px;
+    }
+    .push-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .push-btn {
+      flex: 1;
+      border: none;
+      border-radius: 10px;
+      padding: 7px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--bg-card-subtle);
+      color: var(--text-primary);
+    }
+    .push-btn.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Main Scrollable Views */
+    .views-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    .view {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      padding: 8px 16px 96px;
+      display: none;
+      scrollbar-width: none;
+    }
+    .view::-webkit-scrollbar { display: none; }
+    .view.active { display: block; }
+    .view.chat-view {
+      padding: 0;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .view.chat-view.active { display: flex; }
+
+    /* Page Header */
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 2px 14px;
+    }
+    .page-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+    }
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 15px;
+      box-shadow: var(--shadow-sm);
+    }
+    .icon-btn:active { transform: scale(0.94); }
+
+    /* Section Header */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 16px 2px 8px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .section-count {
+      font-size: 11px;
+      background: var(--bg-card-subtle);
+      color: var(--text-secondary);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .section-action {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    /* Overdue Banner Card */
+    .overdue-card {
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.22);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .overdue-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--danger);
+      margin-bottom: 8px;
+    }
+    .overdue-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-card);
+      padding: 9px 11px;
+      border-radius: var(--radius-md);
+      margin-top: 6px;
+    }
+    .overdue-item-title {
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .overdue-item-meta {
+      font-size: 11.5px;
+      color: var(--danger);
+      margin-top: 2px;
+    }
+    .mini-pill-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-pill-btn.defer {
+      background: var(--bg-card-subtle);
+      color: var(--text-primary);
+    }
+    .mini-pill-btn.done {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Course Horizontal Scroll */
+    .course-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .course-strip::-webkit-scrollbar { display: none; }
+    .course-mini-card {
+      min-width: 210px;
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      padding: 12px 14px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+    .course-mini-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: var(--course-color, var(--accent));
+    }
+    .course-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber);
+      margin-bottom: 6px;
+    }
+    .course-name {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .course-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Todo List */
+    .todo-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .todo-row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .todo-row:first-child { padding-top: 2px; }
+    .checkbox {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+      margin-top: 1px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      font-size: 12px;
+      color: transparent;
+    }
+    .checkbox.checked {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .todo-content {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .todo-title {
+      font-size: 14.5px;
+      font-weight: 500;
+      line-height: 1.35;
+      transition: color 0.15s;
+    }
+    .todo-title.done {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+    .todo-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+    .tag-pill {
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: var(--bg-card-subtle);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .source-pill {
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: var(--purple-soft);
+      color: var(--purple);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    /* Habit Grid */
+    .habit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .habit-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .habit-card.checked {
+      background: var(--success-soft);
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+    .habit-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+    .habit-streak {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+    .habit-ring {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .habit-card.checked .habit-ring {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+    }
+
+    /* Segmented Control */
+    .segmented {
+      display: flex;
+      background: var(--bg-card-subtle);
+      padding: 3px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .seg-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 7px 0;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .seg-btn.active {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Timetable Grid */
+    .week-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .week-nav-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .timetable {
+      display: grid;
+      grid-template-columns: 28px repeat(5, 1fr);
+      gap: 4px;
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 10px 8px;
+      border: 1px solid var(--border-subtle);
+    }
+    .tt-head {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding-bottom: 6px;
+    }
+    .tt-head.today {
+      color: var(--accent);
+    }
+    .tt-period {
+      font-size: 10px;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 48px;
+    }
+    .tt-cell {
+      height: 48px;
+      border-radius: 8px;
+      background: var(--bg-card-subtle);
+      opacity: 0.45;
+    }
+    .tt-course {
+      border-radius: 9px;
+      padding: 5px 4px;
+      color: #fff;
+      font-size: 10.5px;
+      line-height: 1.25;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    }
+    .tt-course-name {
+      font-weight: 700;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tt-course-loc {
+      font-size: 9.5px;
+      opacity: 0.9;
+    }
+
+    /* Timeline View */
+    .day-strip {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+    .day-pill {
+      flex: 1;
+      text-align: center;
+      padding: 8px 0;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      cursor: pointer;
+    }
+    .day-pill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .day-pill .dow { font-size: 10.5px; opacity: 0.75; }
+    .day-pill .dom { font-size: 14px; font-weight: 700; margin-top: 2px; }
+
+    .timeline-item {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .tl-time {
+      width: 44px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding-top: 10px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .tl-card {
+      flex: 1;
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      border-left: 4px solid var(--accent);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Archive & Search */
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+    .search-box input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 13.5px;
+      outline: none;
+    }
+    .ai-search-toggle {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: none;
+      background: var(--bg-card-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .ai-search-toggle.active {
+      background: var(--purple-soft);
+      color: var(--purple);
+    }
+    .chip-strip {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .chip-strip::-webkit-scrollbar { display: none; }
+    .cat-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .cat-chip.active {
+      background: var(--text-primary);
+      color: var(--bg-card);
+      border-color: var(--text-primary);
+    }
+    .archive-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      padding: 13px 14px;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+    }
+    .archive-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .type-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .archive-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .archive-preview {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+      white-space: pre-line;
+    }
+    .checklist-preview-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      padding: 3px 0;
+      color: var(--text-primary);
+    }
+
+    /* AI Chat View */
+    .chat-header {
+      padding: 8px 14px 10px;
+      background: var(--bg-app);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .persona-select {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-radius: 10px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      outline: none;
+    }
+    .model-pill {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .model-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--success);
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: none;
+    }
+    .chat-messages::-webkit-scrollbar { display: none; }
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 88%;
+    }
+    .msg-row.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+    .msg-row.ai {
+      align-self: flex-start;
+      align-items: flex-start;
+    }
+    .msg-bubble {
+      padding: 10px 13px;
+      border-radius: 16px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    .msg-row.user .msg-bubble {
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg-row.ai .msg-bubble {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-bottom-left-radius: 4px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Inline Extraction Card inside Chat */
+    .extract-card {
+      margin-top: 8px;
+      width: 100%;
+      min-width: 265px;
+      background: var(--bg-card);
+      border: 1px solid var(--accent);
+      border-radius: 14px;
+      padding: 11px 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .extract-card.saved {
+      border-color: var(--success);
+      opacity: 0.85;
+    }
+    .extract-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .extract-card.saved .extract-head {
+      color: var(--success);
+    }
+    .extract-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .extract-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 9px;
+    }
+    .extract-actions {
+      display: flex;
+      gap: 7px;
+    }
+    .extract-btn {
+      flex: 1;
+      border: none;
+      border-radius: 9px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .extract-btn.confirm {
+      background: var(--accent);
+      color: #fff;
+    }
+    .extract-btn.secondary {
+      background: var(--bg-card-subtle);
+      color: var(--text-primary);
+    }
+
+    /* Chat Input Area */
+    .chat-composer {
+      padding: 8px 12px 92px;
+      background: var(--bg-app);
+      border-top: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .quick-tools {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .quick-tools::-webkit-scrollbar { display: none; }
+    .tool-chip {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .composer-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 6px 6px 6px 14px;
+    }
+    .composer-row input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+    }
+    .send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Floating Pill Bottom Navigation */
+    .bottom-nav {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      height: 62px;
+      background: var(--bg-nav);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 8px;
+      z-index: 30;
+    }
+    [data-theme="dark"] .bottom-nav {
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    }
+    .nav-item {
+      flex: 1;
+      height: 48px;
+      border: none;
+      background: transparent;
+      border-radius: 999px;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .nav-item .nav-icon {
+      font-size: 18px;
+      line-height: 1;
+    }
+    .nav-item.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    /* Detailed Settings View */
+    .settings-group-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin: 16px 4px 7px;
+      letter-spacing: 0.2px;
+    }
+    .settings-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+      padding: 2px 14px;
+      margin-bottom: 10px;
+    }
+    .settings-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13.5px;
+    }
+    .settings-item:last-child { border-bottom: none; }
+    .settings-item.clickable { cursor: pointer; }
+    .settings-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+    .settings-val {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .settings-profile {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+    }
+    .avatar-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .w-card.skin-morandi {
+      background: linear-gradient(145deg, #f5f0e8, #eae3d6);
+      color: #3b352c;
+      border: 1px solid rgba(120, 105, 85, 0.14);
+    }
+    .widget-wallpaper.morandi-bg {
+      background: linear-gradient(145deg, #d8cfc4 0%, #bfb5a8 50%, #9c9286 100%);
+    }
+    .heat-bar {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .heat-cell {
+      height: 22px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    /* Bottom Sheet / Modal inside Phone */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 80;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%;
+      max-height: 84%;
+      background: var(--bg-card);
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      padding: 16px 18px 26px;
+      overflow-y: auto;
+      animation: slideUp 0.24s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(40px); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border);
+      margin: 0 auto 14px;
+    }
+    .sheet-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .form-group {
+      margin-bottom: 12px;
+    }
+    .form-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+    .form-input, .form-textarea, .form-select {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      color: var(--text-primary);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    .form-textarea {
+      min-height: 92px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+    .primary-btn {
+      width: 100%;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 12px;
+      padding: 11px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13.5px;
+    }
+    .toggle {
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--border);
+      position: relative;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .toggle.on { background: var(--accent); }
+    .toggle::after {
+      content: "";
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #fff;
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.2s;
+    }
+    .toggle.on::after { transform: translateX(18px); }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      bottom: 88px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(17, 24, 39, 0.9);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 120;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Widget Preview Gallery */
+    .widget-wallpaper {
+      border-radius: 22px;
+      padding: 16px 14px;
+      margin-bottom: 14px;
+      background: linear-gradient(145deg, #cbd5e1 0%, #94a3b8 45%, #64748b 100%);
+      transition: background 0.25s;
+    }
+    .widget-wallpaper.dark-bg {
+      background: linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #334155 100%);
+    }
+    .widget-wallpaper.glass-bg {
+      background: linear-gradient(135deg, #3b82f6 0%, #6366f1 50%, #0ea5e9 100%);
+    }
+    .w-card {
+      border-radius: 20px;
+      padding: 14px;
+      transition: all 0.2s;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+    }
+    .w-card.skin-light {
+      background: rgba(255, 255, 255, 0.96);
+      color: #111827;
+    }
+    .w-card.skin-dark {
+      background: rgba(22, 27, 34, 0.95);
+      color: #f3f4f6;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .w-card.skin-glass {
+      background: rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+    }
+    .w-muted {
+      opacity: 0.68;
+      font-size: 11px;
+    }
+    .w-small-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .w-square {
+      aspect-ratio: 1 / 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .w-lock-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .w-lock-pill {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 16px;
+      padding: 10px 12px;
+      color: #fff;
+    }
+    .w-lock-circle {
+      width: 58px;
+      height: 58px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .w-todo-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+    .w-pill-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .w-pill-tabs::-webkit-scrollbar { display: none; }
+    .w-tab {
+      border: 1px solid var(--border);
+      background: var(--bg-card-subtle);
+      color: var(--text-secondary);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .w-tab.active {
+      background: var(--text-primary);
+      color: var(--bg-card);
+      border-color: var(--text-primary);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Desktop Prototype Control Bar -->
+  <div class="demo-toolbar">
+    <span class="label">原型演示控制：</span>
+    <button class="demo-btn" onclick="toggleTheme()">🌓 深浅模式</button>
+    <button class="demo-btn" onclick="triggerPushReminder()">🔔 模拟 AI 到点提醒</button>
+    <button class="demo-btn" onclick="triggerEveningReview()">🌙 模拟晚间复盘</button>
+    <button class="demo-btn" onclick="openWidgetPreview()">📱 桌面小组件预览</button>
+  </div>
+
+  <!-- Mobile Phone Frame -->
+  <div class="phone-frame">
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span>15:30</span>
+      <div class="dynamic-island"></div>
+      <div class="status-icons">
+        <span>5G</span>
+        <span>🔋88%</span>
+      </div>
+    </div>
+
+    <!-- Simulated Push Notification Banner -->
+    <div id="pushBanner" class="push-banner">
+      <div class="push-top">
+        <div class="push-app">
+          <div class="push-app-icon">智</div>
+          <span>智理 AI · 课程提醒</span>
+        </div>
+        <span style="font-size:11px;color:var(--text-muted)">刚刚</span>
+      </div>
+      <div class="push-title">高等数学（下）还有 15 分钟开始</div>
+      <div class="push-body">地点：教三 A302 · 王教授。需要我帮你顺带把课后作业设为今晚待办吗？</div>
+      <div class="push-actions">
+        <button class="push-btn" onclick="handlePushAction('done')">✓ 已出发</button>
+        <button class="push-btn" onclick="handlePushAction('snooze')">⏰ 推迟10分</button>
+        <button class="push-btn primary" onclick="handlePushAction('reply')">💬 回复 AI</button>
+      </div>
+    </div>
+
+    <!-- Views Container -->
+    <div class="views-container">
+
+      <!-- 1. TODAY DASHBOARD -->
+      <section id="view-today" class="view active">
+        <div class="page-header">
+          <div>
+            <div class="page-title">今日看板</div>
+            <div class="page-subtitle">
+              <span>12月1日 周二</span>
+              <span id="todayWeekMeta" style="display:none;color:var(--accent);font-weight:600">· 第14周 (双周)</span>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" title="桌面小组件预览" onclick="openWidgetPreview()">📱</button>
+            <button class="icon-btn" title="切换深浅色" onclick="toggleTheme()">🌓</button>
+          </div>
+        </div>
+
+        <!-- Overdue Section -->
+        <div id="overdueContainer"></div>
+
+        <!-- Today's Courses (Hidden unless Course Mode is ON in Settings) -->
+        <div id="todayCourseSection" style="display:none;">
+          <div class="section-head">
+            <div class="section-title">📚 今日课程 <span class="section-count" id="todayCourseCount">2</span></div>
+            <button class="section-action" onclick="switchTab('calendar')">查看周课表 ›</button>
+          </div>
+          <div id="todayCoursesStrip" class="course-strip"></div>
+        </div>
+
+        <!-- Today's Todos -->
+        <div class="section-head">
+          <div class="section-title">✅ 今日待办与日程 <span class="section-count" id="todayTodoCount">0</span></div>
+          <button class="section-action" onclick="switchTab('chat')">+ 跟 AI 说</button>
+        </div>
+        <div class="card" id="todayTodoList"></div>
+
+        <!-- Today's Habits -->
+        <div id="todayHabitSection">
+          <div class="section-head">
+            <div class="section-title">🔥 习惯打卡 <span class="section-count" id="habitProgress">1/4</span></div>
+          </div>
+          <div class="habit-grid" id="todayHabitGrid"></div>
+        </div>
+      </section>
+
+      <!-- 2. CALENDAR & TIMETABLE -->
+      <section id="view-calendar" class="view">
+        <div class="page-header">
+          <div>
+            <div class="page-title">日历与课表</div>
+            <div class="page-subtitle">2026秋季学期 · 支持单双周</div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" title="截图导入课表" onclick="quickImportTimetable()">📷</button>
+          </div>
+        </div>
+
+        <div class="segmented">
+          <button id="seg-timetable" class="seg-btn active" onclick="setCalMode('timetable')">周课表</button>
+          <button id="seg-timeline" class="seg-btn" onclick="setCalMode('timeline')">日程时间轴</button>
+        </div>
+
+        <div id="calTimetablePane">
+          <div class="week-nav">
+            <button class="week-nav-btn" onclick="changeWeek(-1)">‹ 上周</button>
+            <span id="weekLabel" style="font-size:13.5px;font-weight:700">第 14 周 · 双周</span>
+            <button class="week-nav-btn" onclick="changeWeek(1)">下周 ›</button>
+          </div>
+          <div id="timetableGrid" class="timetable"></div>
+        </div>
+
+        <div id="calTimelinePane" style="display:none;">
+          <div class="day-strip" id="dayStrip"></div>
+          <div id="timelineList"></div>
+        </div>
+      </section>
+
+      <!-- 3. ARCHIVE & CATEGORIES -->
+      <section id="view-archive" class="view">
+        <div class="page-header">
+          <div>
+            <div class="page-title">归档与分类</div>
+            <div class="page-subtitle">笔记 · 灵感 · 清单 · 原始对话溯源</div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" title="新建分类" onclick="openNewCategoryModal()">＋</button>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <span>🔍</span>
+          <input id="archiveSearch" type="text" placeholder="搜索标题、正文或标签..." oninput="renderArchive()" onkeydown="if(event.key==='Enter') handleArchiveSearchEnter()" />
+          <button id="aiSearchToggle" class="ai-search-toggle" onclick="toggleAiSearch()">✨ 问 AI</button>
+        </div>
+
+        <div id="aiSearchAnswer" class="card" style="display:none;border-color:var(--purple);background:var(--purple-soft);"></div>
+
+        <div class="chip-strip" id="categoryChips"></div>
+        <div id="archiveList"></div>
+      </section>
+
+      <!-- 4. AI CHAT -->
+      <section id="view-chat" class="view chat-view">
+        <div class="chat-header">
+          <div>
+            <select id="personaSelect" class="persona-select" onchange="changePersona(this.value)">
+              <option value="secretary">💼 高效秘书风</option>
+              <option value="companion">🌿 温暖陪伴风</option>
+              <option value="coach">🔥 严厉督促风</option>
+            </select>
+            <div class="model-pill">
+              <span class="model-dot"></span>
+              <span id="activeModelLabel">文本路由: DeepSeek-V3 (BYOK)</span>
+            </div>
+          </div>
+          <button class="mini-pill-btn done" onclick="openBatchExtractModal('chat')">✨ 一键整理</button>
+        </div>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <div class="chat-composer">
+          <div class="quick-tools">
+            <button class="tool-chip" onclick="openExternalImportModal()">📋 粘贴外部聊天</button>
+            <button class="tool-chip" onclick="simulateImageOCR()">📷 课表/截图识别</button>
+            <button class="tool-chip" onclick="simulateDocParse()">🔗 链接/PDF解析</button>
+          </div>
+          <div class="composer-row">
+            <input id="chatInput" type="text" placeholder="聊聊安排、记个灵感，或说“推迟半小时”..." onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="send-btn" onclick="sendChat()">↑</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. DETAILED SETTINGS VIEW -->
+      <section id="view-settings" class="view">
+        <div class="page-header">
+          <div>
+            <div class="page-title">设置</div>
+            <div class="page-subtitle">模块定制 · BYOK 模型 · 提醒与小组件</div>
+          </div>
+        </div>
+        <div id="settingsContainer"></div>
+      </section>
+
+    </div>
+
+    <!-- Floating Pill Bottom Navigation (Rendered Dynamically) -->
+    <nav id="bottomNav" class="bottom-nav"></nav>
+
+    <!-- Reusable Bottom Sheet Modal -->
+    <div id="modalBackdrop" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+      <div id="modalSheet" class="sheet"></div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast">已保存</div>
+  </div>
+
+<script>
+  // ==================== STATE ====================
+  const state = {
+    activeTab: 'today',
+    calMode: 'timetable',
+    currentWeek: 14,
+    selectedDay: 2, // Tue
+    selectedCategory: '全部',
+    aiSearchMode: false,
+    persona: 'secretary',
+    categories: ['全部', '学习/课程', '工作', '生活', '灵感笔记', '习惯', '清单'],
+    settings: {
+      courseShowHome: false, // 默认关闭首页课程显示
+      courseShowNav: false,  // 默认关闭底部导航栏课表入口
+      habitMode: true,
+      cloudSync: true,
+      lastSync: '刚刚同步',
+      textModel: 'deepseek-chat',
+      textBaseUrl: 'https://api.deepseek.com/v1',
+      textKey: 'sk-••••••••••••8f2a',
+      visionModel: 'gemini-2.5-flash',
+      visionBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      visionKey: 'AIza•••••••••••9c1d',
+      extractMode: 'both', // both | realtime | manual
+      remindBeforeMin: 15,
+      courseRemindMin: 15,
+      eveningReviewEnabled: true,
+      eveningReviewTime: '21:30',
+      dndEnabled: true,
+      dndRange: '23:00 - 07:30',
+      calendarSync: true,
+      semesterStart: '2026-09-01',
+      totalWeeks: 16,
+      appVersion: 'v1.0.0',
+      buildNumber: 'Build 20261201',
+      latestVersion: 'v1.1.0',
+      hasUpdate: true,
+      autoCheckUpdate: true,
+      personaPrompt: '你是一位冷静高效的个人整理秘书，擅长从自然对话中精准提取待办、日程、灵感与清单，并简洁确认。'
+    },
+    overdue: [
+      { id: 'ov-1', title: '提交数据结构第5次实验报告', due: '昨日 23:59', category: '学习/课程', tag: '#数据结构' }
+    ],
+    courses: [
+      { id: 'c1', name: '高等数学（下）', weekday: 2, start: 3, end: 4, time: '15:45 - 17:20', loc: '教三 A302', teacher: '王教授', weeks: '1-16周', weekType: 'all', color: '#2563eb', countdown: '15分钟后' },
+      { id: 'c2', name: '人工智能导论', weekday: 2, start: 7, end: 8, time: '19:00 - 20:35', loc: '信息楼 B204', teacher: '李老师', weeks: '2-16周(双)', weekType: 'even', color: '#7c3aed', countdown: '今晚 19:00' },
+      { id: 'c3', name: '数据结构与算法', weekday: 1, start: 1, end: 2, time: '08:00 - 09:35', loc: '实验楼 C101', teacher: '张老师', weeks: '1-16周', weekType: 'all', color: '#059669' },
+      { id: 'c4', name: '大学英语 IV', weekday: 3, start: 3, end: 4, time: '10:00 - 11:35', loc: '外语楼 208', teacher: '赵老师', weeks: '1-15周(单)', weekType: 'odd', color: '#d97706' },
+      { id: 'c5', name: '计算机网络', weekday: 4, start: 5, end: 6, time: '14:00 - 15:35', loc: '教一 405', teacher: '周教授', weeks: '1-16周', weekType: 'all', color: '#db2777' },
+      { id: 'c6', name: '数据结构实验', weekday: 5, start: 3, end: 4, time: '10:00 - 11:35', loc: '机房 302', teacher: '张老师', weeks: '2-16周(双)', weekType: 'even', color: '#0891b2' }
+    ],
+    items: [
+      {
+        id: 'i1', type: 'todo', title: '准备明天下午组会 PPT（补充实验对比图）', category: '工作', tags: ['#组会', '#PPT'],
+        due: '今日 21:00', done: false, source: '来自 AI 对话 · 今天 14:10',
+        contentMd: '### 组会汇报要点\n- 展示模型准确率对比表\n- 说明数据清洗后的异常点\n- 确认下周迭代排期'
+      },
+      {
+        id: 'i2', type: 'event', title: '图书馆还书 + 借《深入理解计算机系统》', category: '生活', tags: ['#图书馆'],
+        due: '今日 18:00', done: false, source: '来自外部聊天导入 · 昨天',
+        contentMd: '二楼自然科学借阅室，记得带校园卡。'
+      },
+      {
+        id: 'i3', type: 'todo', title: '给导师发邮件确认开题答辩时间', category: '学习/课程', tags: ['#开题'],
+        due: '今日 16:30', done: true, source: '来自 AI 对话 · 11/30',
+        contentMd: '已发送邮件，等待老师回复。'
+      },
+      {
+        id: 'i4', type: 'idea', title: 'App 灵感：用对话卡片代替繁琐的表单录入', category: '灵感笔记', tags: ['#产品灵感', '#AI'],
+        due: '11/29', done: false, source: '来自 AI 对话 · 11/29 22:15',
+        contentMd: '## 核心思考\n传统待办软件需要手动选日期、分类、提醒，阻力太大。\n\n**解法**：\n1. 先自然语言聊完\n2. AI 实时抽出结构化卡片\n3. 一键确认入库，并保留原始对话溯源'
+      },
+      {
+        id: 'i5', type: 'note', title: '《注意力机制论文》PDF 核心笔记', category: '灵感笔记', tags: ['#论文', '#深度学习'],
+        due: '11/28', done: false, source: '来自 PDF 解析 · Attention.pdf',
+        contentMd: '### Self-Attention 公式要点\n- Query / Key / Value 线性映射\n- 缩放点积防止梯度消失\n- Multi-Head 允许模型在不同子空间关注信息'
+      },
+      {
+        id: 'i6', type: 'checklist', title: '周末采购 & 必读书单', category: '清单', tags: ['#购物', '#书单'],
+        due: '长期清单', done: false, source: '来自 AI 对话 · 11/27',
+        checklist: [
+          { text: '全麦吐司 & 鲜牛奶', done: true },
+          { text: '中性笔替换芯（0.5mm 黑色）', done: false },
+          { text: '《置身事内》', done: false },
+          { text: '蓝牙耳机保护套', done: false }
+        ],
+        contentMd: '- [x] 全麦吐司 & 鲜牛奶\n- [ ] 中性笔替换芯（0.5mm 黑色）\n- [ ] 《置身事内》\n- [ ] 蓝牙耳机保护套'
+      }
+    ],
+    habits: [
+      { id: 'h1', name: '背 30 个单词', streak: 12, done: true },
+      { id: 'h2', name: '喝水 2000ml', streak: 7, done: false },
+      { id: 'h3', name: '晚间复盘 5 分钟', streak: 5, done: false },
+      { id: 'h4', name: '运动 30 分钟', streak: 3, done: false }
+    ],
+    messages: [
+      {
+        id: 'm1', role: 'user',
+        text: '周五晚上8点之前要把软件工程的原型图交了，对了突然想到可以在笔记里加个“点击跳回原始聊天”的功能，帮我记一下。'
+      },
+      {
+        id: 'm2', role: 'ai',
+        text: '收到，已经帮你拆成 1 条待办提醒和 1 条产品灵感。确认无误点下方「存入」即可：',
+        cards: [
+          { id: 'ec1', type: 'todo', title: '提交软件工程原型图', time: '周五 20:00（提前2小时提醒）', category: '学习/课程', saved: false },
+          { id: 'ec2', type: 'idea', title: '笔记支持“点击跳回原始聊天”溯源功能', time: '随时查看', category: '灵感笔记', saved: true }
+        ]
+      }
+    ]
+  };
+
+  // ==================== NAVIGATION & THEME ====================
+  function renderBottomNav() {
+    const tabs = [
+      { id: 'today', icon: '☀️', label: '今日' }
+    ];
+    if (state.settings.courseShowNav) {
+      tabs.push({ id: 'calendar', icon: '📅', label: '课表' });
+    }
+    tabs.push(
+      { id: 'chat', icon: '💬', label: 'AI 对话' },
+      { id: 'archive', icon: '🗂️', label: '归档' },
+      { id: 'settings', icon: '⚙️', label: '设置' }
+    );
+    document.getElementById('bottomNav').innerHTML = tabs.map(t => `
+      <button id="nav-${t.id}" class="nav-item ${state.activeTab === t.id ? 'active' : ''}" onclick="switchTab('${t.id}')">
+        <span class="nav-icon">${t.icon}</span>
+        <span>${t.label}</span>
+      </button>
+    `).join('');
+  }
+
+  function switchTab(tab) {
+    if (tab === 'calendar' && !state.settings.courseShowNav && !state.settings.courseShowHome) {
+      tab = 'today';
+    }
+    state.activeTab = tab;
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + tab).classList.add('active');
+    renderBottomNav();
+
+    if (tab === 'today') renderToday();
+    if (tab === 'calendar') renderCalendar();
+    if (tab === 'archive') renderArchive();
+    if (tab === 'settings') renderSettings();
+    if (tab === 'chat') {
+      renderChat();
+      scrollChatBottom();
+    }
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    showToast(next === 'dark' ? '已切换深色模式' : '已切换浅色模式');
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+  }
+
+  // ==================== RENDER TODAY ====================
+  function renderToday() {
+    // Overdue
+    const ovBox = document.getElementById('overdueContainer');
+    if (state.overdue.length > 0) {
+      ovBox.innerHTML = `
+        <div class="overdue-card">
+          <div class="overdue-head">
+            <span>⚠️ 逾期未完成（已自动滚入今日）</span>
+            <span>${state.overdue.length} 项</span>
+          </div>
+          ${state.overdue.map(o => `
+            <div class="overdue-item">
+              <div>
+                <div class="overdue-item-title">${o.title}</div>
+                <div class="overdue-item-meta">原定 ${o.due} · ${o.category}</div>
+              </div>
+              <div style="display:flex;gap:5px;">
+                <button class="mini-pill-btn defer" onclick="deferOverdue('${o.id}')">顺延</button>
+                <button class="mini-pill-btn done" onclick="completeOverdue('${o.id}')">完成</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else {
+      ovBox.innerHTML = '';
+    }
+
+    // Today's Courses (Controlled by Settings -> courseShowHome)
+    const courseSec = document.getElementById('todayCourseSection');
+    const weekMeta = document.getElementById('todayWeekMeta');
+    courseSec.style.display = state.settings.courseShowHome ? 'block' : 'none';
+    weekMeta.style.display = state.settings.courseShowHome ? 'inline' : 'none';
+
+    const todayCourses = state.courses.filter(c => c.weekday === 2);
+    document.getElementById('todayCourseCount').textContent = todayCourses.length;
+    document.getElementById('todayCoursesStrip').innerHTML = todayCourses.map(c => `
+      <div class="course-mini-card" style="--course-color:${c.color}" onclick="openCourseDetail('${c.id}')">
+        <div class="course-badge">⏰ ${c.countdown || c.time}</div>
+        <div class="course-name">${c.name}</div>
+        <div class="course-meta">
+          <span>📍 ${c.loc}</span>
+          <span>·</span>
+          <span>${c.time.split(' - ')[0]}</span>
+        </div>
+      </div>
+    `).join('');
+
+    // Today's Todos & Events
+    const todayItems = state.items.filter(i => i.type === 'todo' || i.type === 'event');
+    document.getElementById('todayTodoCount').textContent = todayItems.filter(i => !i.done).length + ' 待办';
+    document.getElementById('todayTodoList').innerHTML = todayItems.map(i => `
+      <div class="todo-row">
+        <div class="checkbox ${i.done ? 'checked' : ''}" onclick="toggleItemDone('${i.id}')">✓</div>
+        <div class="todo-content" onclick="openItemDetail('${i.id}')">
+          <div class="todo-title ${i.done ? 'done' : ''}">${i.title}</div>
+          <div class="todo-meta">
+            <span>🕒 ${i.due}</span>
+            <span class="tag-pill">${i.category}</span>
+            <span class="source-pill" onclick="event.stopPropagation(); jumpToSource('${i.id}')">💬 溯源</span>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    // Habits (Controlled by Settings -> habitMode)
+    document.getElementById('todayHabitSection').style.display = state.settings.habitMode ? 'block' : 'none';
+    const doneHabits = state.habits.filter(h => h.done).length;
+    document.getElementById('habitProgress').textContent = `${doneHabits}/${state.habits.length}`;
+    document.getElementById('todayHabitGrid').innerHTML = state.habits.map(h => `
+      <div class="habit-card ${h.done ? 'checked' : ''}" onclick="toggleHabit('${h.id}')">
+        <div>
+          <div class="habit-name">${h.name}</div>
+          <div class="habit-streak">🔥 连续 ${h.streak} 天</div>
+        </div>
+        <div class="habit-ring">${h.done ? '✓' : ''}</div>
+      </div>
+    `).join('');
+  }
+
+  function completeOverdue(id) {
+    state.overdue = state.overdue.filter(o => o.id !== id);
+    renderToday();
+    showToast('逾期事项已标记完成 🎉');
+  }
+
+  function deferOverdue(id) {
+    const item = state.overdue.find(o => o.id === id);
+    state.overdue = state.overdue.filter(o => o.id !== id);
+    if (item) {
+      state.items.unshift({
+        id: 'i-' + Date.now(), type: 'todo', title: item.title, category: item.category,
+        tags: [item.tag], due: '明日 18:00（已顺延）', done: false, source: '逾期顺延', contentMd: '由昨日逾期顺延。'
+      });
+    }
+    renderToday();
+    showToast('已顺延至明日 18:00');
+  }
+
+  function toggleItemDone(id) {
+    const item = state.items.find(i => i.id === id);
+    if (!item) return;
+    item.done = !item.done;
+    renderToday();
+    if (item.done) showToast('已完成一项待办 ✓');
+  }
+
+  function toggleHabit(id) {
+    const h = state.habits.find(x => x.id === id);
+    if (!h) return;
+    h.done = !h.done;
+    h.streak += h.done ? 1 : -1;
+    renderToday();
+    if (h.done) showToast(`「${h.name}」打卡成功 🔥`);
+  }
+
+  function jumpToSource(id) {
+    switchTab('chat');
+    showToast('已定位至原始 AI 对话上下文');
+  }
+
+  // ==================== CALENDAR & TIMETABLE ====================
+  function setCalMode(mode) {
+    state.calMode = mode;
+    document.getElementById('seg-timetable').classList.toggle('active', mode === 'timetable');
+    document.getElementById('seg-timeline').classList.toggle('active', mode === 'timeline');
+    document.getElementById('calTimetablePane').style.display = mode === 'timetable' ? 'block' : 'none';
+    document.getElementById('calTimelinePane').style.display = mode === 'timeline' ? 'block' : 'none';
+    renderCalendar();
+  }
+
+  function changeWeek(delta) {
+    state.currentWeek = Math.max(1, Math.min(20, state.currentWeek + delta));
+    renderCalendar();
+  }
+
+  function renderCalendar() {
+    const isEven = state.currentWeek % 2 === 0;
+    document.getElementById('weekLabel').textContent = `第 ${state.currentWeek} 周 · ${isEven ? '双周' : '单周'}`;
+
+    // Timetable Grid (5 weekdays x 8 periods)
+    const days = ['周一', '周二', '周三', '周四', '周五'];
+    const times = ['08:00', '08:55', '10:00', '10:55', '14:00', '14:55', '19:00', '19:55'];
+    let html = `<div></div>` + days.map((d, idx) => `<div class="tt-head ${idx === 1 ? 'today' : ''}">${d}</div>`).join('');
+
+    const activeCourses = state.courses.filter(c =>
+      c.weekType === 'all' || (c.weekType === 'even' && isEven) || (c.weekType === 'odd' && !isEven)
+    );
+
+    const occupied = {};
+    activeCourses.forEach(c => {
+      for (let p = c.start; p <= c.end; p++) {
+        occupied[`${c.weekday}-${p}`] = p === c.start ? c : 'skip';
+      }
+    });
+
+    for (let p = 1; p <= 8; p++) {
+      html += `<div class="tt-period"><b>${p}</b><span>${times[p - 1]}</span></div>`;
+      for (let d = 1; d <= 5; d++) {
+        const entry = occupied[`${d}-${p}`];
+        if (entry === 'skip') continue;
+        if (entry) {
+          const span = entry.end - entry.start + 1;
+          html += `
+            <div class="tt-course" style="grid-row: span ${span}; background:${entry.color};" onclick="openCourseDetail('${entry.id}')">
+              <div class="tt-course-name">${entry.name}</div>
+              <div class="tt-course-loc">${entry.loc}</div>
+            </div>
+          `;
+        } else {
+          html += `<div class="tt-cell"></div>`;
+        }
+      }
+    }
+    document.getElementById('timetableGrid').innerHTML = html;
+
+    // Timeline Pane
+    const dayDates = [
+      { d: 1, dow: '周一', dom: '30' },
+      { d: 2, dow: '周二', dom: '1' },
+      { d: 3, dow: '周三', dom: '2' },
+      { d: 4, dow: '周四', dom: '3' },
+      { d: 5, dow: '周五', dom: '4' }
+    ];
+    document.getElementById('dayStrip').innerHTML = dayDates.map(x => `
+      <div class="day-pill ${state.selectedDay === x.d ? 'active' : ''}" onclick="state.selectedDay=${x.d};renderCalendar()">
+        <div class="dow">${x.dow}</div>
+        <div class="dom">${x.dom}</div>
+      </div>
+    `).join('');
+
+    const dayCourses = activeCourses.filter(c => c.weekday === state.selectedDay);
+    const tlEvents = dayCourses.map(c => ({
+      time: c.time.split(' - ')[0],
+      title: `📚 ${c.name}`,
+      sub: `${c.time} · ${c.loc} · ${c.teacher}`,
+      color: c.color
+    }));
+    if (state.selectedDay === 2) {
+      tlEvents.push(
+        { time: '18:00', title: '📅 图书馆还书 + 借书', sub: '生活 · 提前 30 分钟推送提醒', color: '#10b981' },
+        { time: '21:00', title: '✅ 准备明天下午组会 PPT', sub: '工作 · AI 对话式提醒', color: '#2563eb' }
+      );
+    }
+    tlEvents.sort((a, b) => a.time.localeCompare(b.time));
+    document.getElementById('timelineList').innerHTML = tlEvents.length
+      ? tlEvents.map(e => `
+          <div class="timeline-item">
+            <div class="tl-time">${e.time}</div>
+            <div class="tl-card" style="border-left-color:${e.color}">
+              <div style="font-size:14px;font-weight:600;margin-bottom:3px">${e.title}</div>
+              <div style="font-size:12px;color:var(--text-secondary)">${e.sub}</div>
+            </div>
+          </div>
+        `).join('')
+      : `<div class="card" style="text-align:center;color:var(--text-secondary);padding:26px">当天暂无安排，轻松一下 ✨</div>`;
+  }
+
+  function openCourseDetail(id) {
+    const c = state.courses.find(x => x.id === id);
+    if (!c) return;
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">
+        <span>📚 ${c.name}</span>
+        <span class="tag-pill" style="background:${c.color};color:#fff">${c.weeks}</span>
+      </div>
+      <div class="setting-row"><span>上课时间</span><b>${c.time}（第 ${c.start}-${c.end} 节）</b></div>
+      <div class="setting-row"><span>教室地点</span><b>${c.loc}</b></div>
+      <div class="setting-row"><span>授课教师</span><b>${c.teacher}</b></div>
+      <div class="setting-row"><span>课前提醒</span><b>提前 15 分钟（AI 对话式）</b></div>
+      <div class="setting-row"><span>同步至系统日历</span><b style="color:var(--success)">✓ 已同步</b></div>
+      <div style="margin-top:16px;display:flex;gap:8px;">
+        <button class="primary-btn" onclick="closeModal();switchTab('chat');showToast('已打开课程讨论上下文')">💬 围绕这门课问 AI</button>
+      </div>
+    `);
+  }
+
+  function quickImportTimetable() {
+    switchTab('chat');
+    setTimeout(simulateImageOCR, 220);
+  }
+
+  // ==================== ARCHIVE & SEARCH ====================
+  function toggleAiSearch() {
+    state.aiSearchMode = !state.aiSearchMode;
+    document.getElementById('aiSearchToggle').classList.toggle('active', state.aiSearchMode);
+    document.getElementById('archiveSearch').placeholder = state.aiSearchMode
+      ? '问 AI：例如“我之前记的书单或论文笔记有什么？”（回车提问）'
+      : '搜索标题、正文或标签...';
+    if (!state.aiSearchMode) {
+      document.getElementById('aiSearchAnswer').style.display = 'none';
+    }
+  }
+
+  function handleArchiveSearchEnter() {
+    const q = document.getElementById('archiveSearch').value.trim();
+    if (!state.aiSearchMode || !q) return;
+    const ans = document.getElementById('aiSearchAnswer');
+    ans.style.display = 'block';
+    ans.innerHTML = `
+      <div style="font-size:12px;font-weight:700;color:var(--purple);margin-bottom:5px;">✨ AI 记忆检索回答</div>
+      <div style="font-size:13px;line-height:1.5;">
+        关于「<b>${q}</b>」，你在归档中记录了相关内容：包括《周末采购 & 必读书单》中的《置身事内》，以及《注意力机制论文》核心笔记。点击下方卡片可直接查看 Markdown 正文或回溯原始对话。
+      </div>
+    `;
+  }
+
+  function renderArchive() {
+    document.getElementById('categoryChips').innerHTML = state.categories.map(cat => `
+      <button class="cat-chip ${state.selectedCategory === cat ? 'active' : ''}" onclick="state.selectedCategory='${cat}';renderArchive()">${cat}</button>
+    `).join('');
+
+    const q = (document.getElementById('archiveSearch')?.value || '').trim().toLowerCase();
+    const list = state.items.filter(item => {
+      const catOk = state.selectedCategory === '全部' || item.category === state.selectedCategory;
+      const qOk = !q || state.aiSearchMode || item.title.toLowerCase().includes(q) || (item.contentMd || '').toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+
+    const typeMeta = {
+      todo: { label: '待办', bg: 'var(--accent-soft)', color: 'var(--accent)' },
+      event: { label: '日程', bg: 'var(--success-soft)', color: 'var(--success)' },
+      idea: { label: '灵感', bg: 'var(--purple-soft)', color: 'var(--purple)' },
+      note: { label: '笔记', bg: 'var(--amber-soft)', color: 'var(--amber)' },
+      checklist: { label: '清单', bg: 'var(--bg-card-subtle)', color: 'var(--text-primary)' }
+    };
+
+    document.getElementById('archiveList').innerHTML = list.map(i => {
+      const tm = typeMeta[i.type] || typeMeta.note;
+      let bodyHtml = '';
+      if (i.type === 'checklist' && i.checklist) {
+        bodyHtml = i.checklist.map((c, idx) => `
+          <div class="checklist-preview-item" onclick="event.stopPropagation(); toggleChecklistSub('${i.id}', ${idx})">
+            <span>${c.done ? '☑️' : '⬜'}</span>
+            <span style="${c.done ? 'text-decoration:line-through;color:var(--text-muted)' : ''}">${c.text}</span>
+          </div>
+        `).join('');
+      } else {
+        bodyHtml = `<div class="archive-preview">${(i.contentMd || '').slice(0, 88)}${(i.contentMd || '').length > 88 ? '...' : ''}</div>`;
+      }
+
+      return `
+        <div class="archive-card" onclick="openItemDetail('${i.id}')">
+          <div class="archive-card-head">
+            <span class="type-badge" style="background:${tm.bg};color:${tm.color}">${tm.label} · ${i.category}</span>
+            <span class="source-pill" onclick="event.stopPropagation(); jumpToSource('${i.id}')">💬 溯源</span>
+          </div>
+          <div class="archive-title">${i.title}</div>
+          ${bodyHtml}
+          <div class="todo-meta" style="margin-top:8px;">
+            ${(i.tags || []).map(t => `<span class="tag-pill">${t}</span>`).join('')}
+            <span style="margin-left:auto;font-size:11px;color:var(--text-muted)">${i.due}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function toggleChecklistSub(itemId, idx) {
+    const item = state.items.find(x => x.id === itemId);
+    if (!item || !item.checklist) return;
+    item.checklist[idx].done = !item.checklist[idx].done;
+    renderArchive();
+  }
+
+  function openItemDetail(id) {
+    const item = state.items.find(x => x.id === id);
+    if (!item) return;
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">
+        <span>编辑记录（支持 Markdown）</span>
+        <span class="source-pill" onclick="closeModal();jumpToSource('${item.id}')">💬 查看原对话</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">标题</label>
+        <input id="editItemTitle" class="form-input" value="${item.title}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">分类</label>
+        <select id="editItemCat" class="form-select">
+          ${state.categories.filter(c => c !== '全部').map(c => `<option value="${c}" ${c === item.category ? 'selected' : ''}>${c}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Markdown 正文 / 备注</label>
+        <textarea id="editItemMd" class="form-textarea">${item.contentMd || ''}</textarea>
+      </div>
+      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:12px;">来源锚点：${item.source}</div>
+      <button class="primary-btn" onclick="saveItemEdit('${item.id}')">保存修改</button>
+    `);
+  }
+
+  function saveItemEdit(id) {
+    const item = state.items.find(x => x.id === id);
+    if (!item) return;
+    item.title = document.getElementById('editItemTitle').value.trim() || item.title;
+    item.category = document.getElementById('editItemCat').value;
+    item.contentMd = document.getElementById('editItemMd').value;
+    closeModal();
+    renderToday();
+    renderArchive();
+    showToast('已更新记录 ✓');
+  }
+
+  function openNewCategoryModal() {
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">新建自定义分类</div>
+      <div class="form-group">
+        <label class="form-label">分类名称</label>
+        <input id="newCatName" class="form-input" placeholder="例如：毕业设计、旅行计划、副业" />
+      </div>
+      <button class="primary-btn" onclick="createCategory()">创建分类</button>
+    `);
+  }
+
+  function createCategory() {
+    const name = document.getElementById('newCatName').value.trim();
+    if (!name) return;
+    if (!state.categories.includes(name)) state.categories.push(name);
+    state.selectedCategory = name;
+    closeModal();
+    renderArchive();
+    showToast(`已创建分类「${name}」`);
+  }
+
+  // ==================== AI CHAT & EXTRACTION ====================
+  function changePersona(p) {
+    state.persona = p;
+    const names = { secretary: '高效秘书风', companion: '温暖陪伴风', coach: '严厉督促风' };
+    showToast(`已切换人设：${names[p]}`);
+  }
+
+  function renderChat() {
+    const box = document.getElementById('chatMessages');
+    box.innerHTML = state.messages.map(m => `
+      <div class="msg-row ${m.role}">
+        <div class="msg-bubble">${m.text}</div>
+        ${(m.cards || []).map(c => `
+          <div class="extract-card ${c.saved ? 'saved' : ''}">
+            <div class="extract-head">
+              <span>${c.saved ? '✓ 已入库 · ' : '✨ AI 提取卡片 · '}${c.category}</span>
+              <span>${c.type.toUpperCase()}</span>
+            </div>
+            <div class="extract-title">${c.title}</div>
+            <div class="extract-meta">
+              <span>🕒 ${c.time}</span>
+            </div>
+            ${c.saved ? '' : `
+              <div class="extract-actions">
+                <button class="extract-btn confirm" onclick="confirmCard('${m.id}','${c.id}')">✓ 存入</button>
+                <button class="extract-btn secondary" onclick="dismissCard('${m.id}','${c.id}')">忽略</button>
+              </div>
+            `}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  }
+
+  function scrollChatBottom() {
+    const box = document.getElementById('chatMessages');
+    setTimeout(() => { box.scrollTop = box.scrollHeight; }, 40);
+  }
+
+  function confirmCard(msgId, cardId) {
+    const msg = state.messages.find(m => m.id === msgId);
+    const card = msg?.cards?.find(c => c.id === cardId);
+    if (!card || card.saved) return;
+    card.saved = true;
+    state.items.unshift({
+      id: 'i-' + Date.now(),
+      type: card.type,
+      title: card.title,
+      category: card.category,
+      tags: ['#AI提取'],
+      due: card.time,
+      done: false,
+      source: '来自 AI 对话 · 刚刚',
+      contentMd: `由 AI 对话自动整理入库。\n\n提醒时间：${card.time}`
+    });
+    renderChat();
+    showToast(`已存入「${card.category}」并设好提醒 ✓`);
+  }
+
+  function dismissCard(msgId, cardId) {
+    const msg = state.messages.find(m => m.id === msgId);
+    if (!msg || !msg.cards) return;
+    msg.cards = msg.cards.filter(c => c.id !== cardId);
+    renderChat();
+    showToast('已忽略该卡片');
+  }
+
+  function sendChat() {
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+
+    state.messages.push({ id: 'm-' + Date.now(), role: 'user', text });
+    renderChat();
+    scrollChatBottom();
+
+    // Smart local reply + extraction simulation
+    setTimeout(() => {
+      const personaPrefix = {
+        secretary: '已为您解析完成，请确认下方整理卡片：',
+        companion: '好呀，我帮你顺手记下来啦！点一下「存入」我到点就叫你～',
+        coach: '别光说不做，卡片给你建好了，赶紧确认入库，到点我盯着你！'
+      }[state.persona];
+
+      if (text.includes('推迟') || text.includes('延后')) {
+        state.messages.push({
+          id: 'm-' + Date.now(), role: 'ai',
+          text: '👌 已为你将提醒推迟 30 分钟，到时候我再叫你。'
+        });
+      } else if (text.includes('完成') || text.includes('做完')) {
+        state.messages.push({
+          id: 'm-' + Date.now(), role: 'ai',
+          text: '🎉 太棒了！已自动帮你勾选完成并更新今日进度。'
+        });
+      } else {
+        let type = 'todo', cat = '学习/课程', time = '明日 15:00';
+        if (text.includes('灵感') || text.includes('想法')) { type = 'idea'; cat = '灵感笔记'; time = '灵感归档'; }
+        else if (text.includes('买') || text.includes('清单')) { type = 'checklist'; cat = '清单'; time = '待采购'; }
+        else if (text.includes('每天') || text.includes('打卡')) { type = 'todo'; cat = '习惯'; time = '每日 21:00'; }
+        else if (text.includes('开会') || text.includes('组会')) { type = 'event'; cat = '工作'; time = '明日 15:00（提前15分提醒）'; }
+
+        state.messages.push({
+          id: 'm-' + Date.now(), role: 'ai',
+          text: personaPrefix,
+          cards: [{
+            id: 'ec-' + Date.now(),
+            type,
+            title: text.length > 26 ? text.slice(0, 26) + '...' : text,
+            time,
+            category: cat,
+            saved: false
+          }]
+        });
+      }
+      renderChat();
+      scrollChatBottom();
+    }, 380);
+  }
+
+  // ==================== EXTERNAL IMPORT / OCR / BATCH ====================
+  function openExternalImportModal() {
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">📋 粘贴外部 AI / 微信聊天记录</div>
+      <div class="form-group">
+        <label class="form-label">支持豆包 / DeepSeek / ChatGPT / 微信群通知</label>
+        <textarea id="extPasteInput" class="form-textarea">【辅导员通知】各位同学，本周四下午 14:30 在大礼堂举办职业规划讲座，请提前10分钟入场签到。另外下周一前把社会实践总结发到班长邮箱。顺便提醒自己买个笔记本支架。</textarea>
+      </div>
+      <button class="primary-btn" onclick="runExternalBatchExtract()">✨ AI 智能解析并批量整理</button>
+    `);
+  }
+
+  function runExternalBatchExtract() {
+    closeModal();
+    openBatchExtractModal('external');
+  }
+
+  function simulateImageOCR() {
+    document.getElementById('activeModelLabel').textContent = '视觉路由: Gemini-2.5-Flash (识图中...)';
+    showToast('已自动切换视觉模型识别课表截图...');
+    setTimeout(() => {
+      document.getElementById('activeModelLabel').textContent = '文本路由: DeepSeek-V3 (BYOK)';
+      openBatchExtractModal('ocr');
+    }, 650);
+  }
+
+  function simulateDocParse() {
+    showToast('正在解析链接/PDF 并提炼要点...');
+    setTimeout(() => {
+      state.messages.push({
+        id: 'm-' + Date.now(), role: 'ai',
+        text: '已解析文档《2026前端工程化实践.pdf》，为你提炼了核心笔记和 1 项待办：',
+        cards: [
+          { id: 'ec-doc-1', type: 'note', title: '《2026前端工程化实践》核心摘要', time: 'Markdown 笔记', category: '灵感笔记', saved: false }
+        ]
+      });
+      renderChat();
+      scrollChatBottom();
+    }, 500);
+  }
+
+  function openBatchExtractModal(mode) {
+    const presets = {
+      external: [
+        { title: '参加职业规划讲座（大礼堂）', type: 'event', category: '学习/课程', time: '周四 14:30（提前10分）' },
+        { title: '发送社会实践总结给班长', type: 'todo', category: '学习/课程', time: '下周一 20:00' },
+        { title: '购买笔记本支架', type: 'checklist', category: '清单', time: '购物清单' }
+      ],
+      ocr: [
+        { title: '新增课程：机器学习实战（周五 5-6节 · 信息楼301）', type: 'event', category: '学习/课程', time: '第14-16周 · 课前15分提醒' },
+        { title: '期末考试周安排同步至系统日历', type: 'todo', category: '学习/课程', time: '第17周' }
+      ],
+      chat: [
+        { title: '提交软件工程原型图', type: 'todo', category: '学习/课程', time: '周五 20:00' },
+        { title: '整理本周 AI 对话灵感合集', type: 'note', category: '灵感笔记', time: 'Markdown 归档' }
+      ]
+    };
+    window._batchItems = presets[mode] || presets.chat;
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">✨ 批量整理确认清单（${window._batchItems.length} 项）</div>
+      <div style="font-size:12px;color:var(--text-secondary);margin-bottom:10px;">勾选要入库的条目，入库后自动配置提醒并保留来源溯源：</div>
+      ${window._batchItems.map((it, idx) => `
+        <label class="card" style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
+          <input type="checkbox" id="batch-cb-${idx}" checked style="margin-top:3px;width:16px;height:16px;accent-color:var(--accent);" />
+          <div>
+            <div style="font-size:14px;font-weight:600">${it.title}</div>
+            <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${it.category} · ${it.time}</div>
+          </div>
+        </label>
+      `).join('')}
+      <button class="primary-btn" style="margin-top:6px;" onclick="commitBatchExtract()">一键全部入库</button>
+    `);
+  }
+
+  function commitBatchExtract() {
+    let count = 0;
+    (window._batchItems || []).forEach((it, idx) => {
+      const cb = document.getElementById('batch-cb-' + idx);
+      if (cb && cb.checked) {
+        count++;
+        state.items.unshift({
+          id: 'bi-' + Date.now() + '-' + idx,
+          type: it.type,
+          title: it.title,
+          category: it.category,
+          tags: ['#批量整理'],
+          due: it.time,
+          done: false,
+          source: '来自批量解析 · 刚刚',
+          contentMd: `通过批量整理导入。\n时间：${it.time}`
+        });
+      }
+    });
+    closeModal();
+    renderToday();
+    renderArchive();
+    showToast(`已成功入库 ${count} 条记录 ✓`);
+  }
+
+  // ==================== PUSH REMINDER & EVENING REVIEW ====================
+  function triggerPushReminder() {
+    document.getElementById('pushBanner').classList.add('show');
+  }
+
+  function handlePushAction(action) {
+    document.getElementById('pushBanner').classList.remove('show');
+    if (action === 'done') {
+      showToast('已标记「高数课」出发 ✓');
+    } else if (action === 'snooze') {
+      showToast('已推迟 10 分钟后再次提醒 ⏰');
+    } else if (action === 'reply') {
+      switchTab('chat');
+      state.messages.push({
+        id: 'm-' + Date.now(), role: 'ai',
+        text: '⏰ 高等数学（下）还有 15 分钟在教三 A302 开始啦！你可以直接回复我“推迟半小时”或“已经出发了”，也可以顺便把待办交给我记。'
+      });
+      renderChat();
+      scrollChatBottom();
+    }
+  }
+
+  function triggerEveningReview() {
+    switchTab('chat');
+    state.messages.push({
+      id: 'm-' + Date.now(), role: 'ai',
+      text: '🌙 晚上好！今天还有 2 项待办未完成（提交数据结构实验报告、准备组会 PPT）。要我帮你一键顺延到明天上午，还是拆成更小的步骤？',
+      cards: [{
+        id: 'ec-rev-' + Date.now(),
+        type: 'todo',
+        title: '将今日未完成事项顺延至明日 09:30',
+        time: '晚间轻量复盘',
+        category: '学习/课程',
+        saved: false
+      }]
+    });
+    renderChat();
+    scrollChatBottom();
+  }
+
+  window._widgetSize = 'medium';
+  window._widgetSkin = 'light';
+  window._widgetVariant = 0;
+
+  function openWidgetPreview(size, skin, variant) {
+    if (size) {
+      window._widgetSize = size;
+      window._widgetVariant = 0;
+    }
+    if (skin) window._widgetSkin = skin;
+    if (variant !== undefined && variant !== null) window._widgetVariant = variant;
+
+    const wSize = window._widgetSize;
+    const wSkin = window._widgetSkin;
+    const wVar = window._widgetVariant;
+    const wpMap = { light: '', dark: 'dark-bg', glass: 'glass-bg', morandi: 'morandi-bg' };
+    const wpClass = wpMap[wSkin] || '';
+    const skinClass = 'skin-' + wSkin;
+    const accentText = wSkin === 'glass' ? '#fde68a' : (wSkin === 'morandi' ? '#8c6239' : 'var(--accent)');
+    const subBg = wSkin === 'light' ? '#f3f4f6' : (wSkin === 'morandi' ? 'rgba(120,105,85,0.1)' : 'rgba(255,255,255,0.09)');
+    const dividerColor = wSkin === 'light' ? 'rgba(0,0,0,0.07)' : (wSkin === 'morandi' ? 'rgba(120,105,85,0.15)' : 'rgba(255,255,255,0.12)');
+
+    const todoItems = state.items.filter(i => i.type === 'todo' || i.type === 'event');
+    const doneTodos = todoItems.filter(i => i.done).length;
+    const doneHabits = state.habits.filter(h => h.done).length;
+    const checklistItem = state.items.find(i => i.type === 'checklist');
+    const ideaItem = state.items.find(i => i.type === 'idea');
+    const isCourseOn = state.settings.courseShowHome || state.settings.courseShowNav;
+    const nextEventTitle = isCourseOn ? '高等数学（下）' : '准备组会 PPT';
+    const nextEventSub = isCourseOn ? '15:45 · 教三 A302' : '今日 21:00 · 工作';
+
+    const variantTabsMap = {
+      lock: ['锁屏胶囊 + 进度环'],
+      small: ['倒计时 + 习惯', '快捷 AI + 完成率'],
+      medium: ['双栏日程待办', '纯待办清单', '习惯周热力条'],
+      large: ['全能今日看板', '灵感 & 清单便签墙']
+    };
+    const variants = variantTabsMap[wSize] || [];
+
+    let previewHtml = '';
+    if (wSize === 'lock') {
+      previewHtml = `
+        <div class="widget-wallpaper glass-bg" style="padding:22px 14px;">
+          <div style="text-align:center;color:#fff;margin-bottom:16px;">
+            <div style="font-size:12px;opacity:0.85;">12月1日 周二${isCourseOn ? ' · 第14周' : ''}</div>
+            <div style="font-size:44px;font-weight:700;letter-spacing:-1px;line-height:1.1;">15:30</div>
+          </div>
+          <div class="w-lock-row">
+            <div class="w-lock-pill">
+              <div style="font-size:11px;opacity:0.85;">⏰ 即将到来 · ${nextEventSub}</div>
+              <div style="font-size:14px;font-weight:700;margin-top:2px;">${nextEventTitle}</div>
+              <div style="font-size:11px;opacity:0.8;margin-top:2px;">剩余 ${todoItems.length - doneTodos} 项待办 · 逾期 ${state.overdue.length} 项</div>
+            </div>
+            <div class="w-lock-circle">
+              <span style="font-size:14px;">${doneHabits}/${state.habits.length}</span>
+              <span style="font-size:9px;opacity:0.85;">习惯</span>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (wSize === 'small') {
+      if (wVar === 0) {
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-small-grid">
+              <div class="w-card ${skinClass} w-square">
+                <div>
+                  <div style="font-size:11px;font-weight:700;color:${accentText};">⏰ 下一项安排</div>
+                  <div style="font-size:15px;font-weight:700;margin-top:4px;line-height:1.25;">${nextEventTitle}</div>
+                </div>
+                <div>
+                  <div style="font-size:11.5px;font-weight:600;">${nextEventSub}</div>
+                  <div class="w-muted" style="margin-top:2px;">提醒已开启</div>
+                </div>
+              </div>
+              <div class="w-card ${skinClass} w-square">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:12px;font-weight:700;">🔥 习惯打卡</span>
+                  <span class="w-muted">${doneHabits}/${state.habits.length}</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:4px;">
+                  ${state.habits.slice(0, 3).map(h => `
+                    <div class="w-todo-line" style="padding:2px 0;font-size:11.5px;" onclick="toggleHabit('${h.id}');openWidgetPreview()">
+                      <span>${h.done ? '✅' : '⭕'}</span>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${h.done?'opacity:0.55;text-decoration:line-through':''}">${h.name}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const pct = Math.round((doneTodos / Math.max(1, todoItems.length)) * 100);
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-small-grid">
+              <div class="w-card ${skinClass} w-square" style="cursor:pointer;" onclick="closeModal();switchTab('chat')">
+                <div style="font-size:24px;">💬</div>
+                <div>
+                  <div style="font-size:14px;font-weight:700;">快捷跟 AI 说</div>
+                  <div class="w-muted" style="margin-top:3px;">记待办 / 存灵感 / 识图</div>
+                </div>
+              </div>
+              <div class="w-card ${skinClass} w-square">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:12px;font-weight:700;">✅ 今日进度</span>
+                  <span style="font-size:11px;font-weight:700;color:${accentText}">${pct}%</span>
+                </div>
+                <div style="font-size:28px;font-weight:800;letter-spacing:-1px;">${doneTodos}<span style="font-size:14px;opacity:0.55;">/${todoItems.length}</span></div>
+                <div style="height:6px;border-radius:99px;background:${subBg};overflow:hidden;">
+                  <div style="width:${pct}%;height:100%;background:${accentText};border-radius:99px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    } else if (wSize === 'medium') {
+      if (wVar === 0) {
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-card ${skinClass}" style="display:grid;grid-template-columns:1fr 1.25fr;gap:12px;align-items:stretch;">
+              <div style="display:flex;flex-direction:column;justify-content:space-between;border-right:1px solid ${dividerColor};padding-right:10px;">
+                <div>
+                  <div style="font-size:11px;font-weight:700;color:${accentText};">12月1日 周二</div>
+                  <div style="font-size:15px;font-weight:700;margin-top:6px;">${nextEventTitle}</div>
+                  <div class="w-muted" style="margin-top:3px;">${nextEventSub}</div>
+                </div>
+                <div style="font-size:11px;font-weight:600;color:${accentText};">⏰ AI 提醒已就绪</div>
+              </div>
+              <div>
+                <div style="font-size:11px;font-weight:700;margin-bottom:5px;opacity:0.75;">今日待办（可直接勾选）</div>
+                ${todoItems.slice(0, 3).map(i => `
+                  <div class="w-todo-line" onclick="toggleItemDone('${i.id}');openWidgetPreview()">
+                    <span>${i.done ? '☑️' : '⬜'}</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${i.done?'opacity:0.5;text-decoration:line-through':''}">${i.title}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (wVar === 1) {
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-card ${skinClass}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-size:12.5px;font-weight:700;">✅ 今日待办清单</span>
+                <span class="w-muted">${doneTodos}/${todoItems.length} 已完成</span>
+              </div>
+              ${todoItems.slice(0, 4).map(i => `
+                <div class="w-todo-line" onclick="toggleItemDone('${i.id}');openWidgetPreview()">
+                  <span>${i.done ? '☑️' : '⬜'}</span>
+                  <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${i.done?'opacity:0.5;text-decoration:line-through':''}">${i.title}</span>
+                  <span class="w-muted">${i.due.replace('今日 ', '')}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        const days = ['一', '二', '三', '四', '五', '六', '日'];
+        const levels = [0.9, 1, 0.7, 0.85, 1, 0.4, 0.25];
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-card ${skinClass}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span style="font-size:12.5px;font-weight:700;">🔥 本周习惯打卡热力</span>
+                <span style="font-size:11px;font-weight:700;color:${accentText}">最长连续 12 天</span>
+              </div>
+              <div class="w-muted">今日已完成 ${doneHabits}/${state.habits.length} 项习惯</div>
+              <div class="heat-bar">
+                ${days.map((d, idx) => `
+                  <div class="heat-cell" style="background:rgba(16,185,129,${levels[idx]});color:${levels[idx]>0.5?'#fff':'inherit'}">${d}</div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      if (wVar === 0) {
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-card ${skinClass}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span style="font-size:13px;font-weight:700;">☀️ 今日总览 · 12月1日</span>
+                <span class="w-muted">${isCourseOn ? '第14周 (双周)' : '周二'}</span>
+              </div>
+              ${isCourseOn ? `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                  <div style="background:${subBg};border-radius:12px;padding:9px;">
+                    <div style="font-size:10.5px;color:${accentText};font-weight:700;">15:45 · 教三 A302</div>
+                    <div style="font-size:13px;font-weight:700;margin-top:2px;">高等数学（下）</div>
+                  </div>
+                  <div style="background:${subBg};border-radius:12px;padding:9px;">
+                    <div style="font-size:10.5px;opacity:0.75;font-weight:600;">19:00 · 信息楼 B204</div>
+                    <div style="font-size:13px;font-weight:700;margin-top:2px;">人工智能导论</div>
+                  </div>
+                </div>
+              ` : `
+                <div style="background:${subBg};border-radius:12px;padding:10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+                  <div>
+                    <div style="font-size:11px;color:${accentText};font-weight:700;">今日专注重点</div>
+                    <div style="font-size:13.5px;font-weight:700;margin-top:2px;">${nextEventTitle}</div>
+                  </div>
+                  <span class="w-muted">21:00</span>
+                </div>
+              `}
+              <div style="margin-bottom:10px;">
+                ${todoItems.slice(0, 3).map(i => `
+                  <div class="w-todo-line" onclick="toggleItemDone('${i.id}');openWidgetPreview()">
+                    <span>${i.done ? '☑️' : '⬜'}</span>
+                    <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${i.done?'opacity:0.5;text-decoration:line-through':''}">${i.title}</span>
+                    <span class="w-muted">${i.due.replace('今日 ','')}</span>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid ${dividerColor};">
+                <span class="w-muted">🔥 习惯 ${doneHabits}/${state.habits.length}</span>
+                <button style="border:none;border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:600;background:${wSkin==='glass'?'rgba(255,255,255,0.28)':'var(--accent)'};color:#fff;cursor:pointer;" onclick="closeModal();switchTab('chat')">💬 快捷跟 AI 说</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        previewHtml = `
+          <div class="widget-wallpaper ${wpClass}">
+            <div class="w-card ${skinClass}">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">📌 置顶清单 & 最近灵感</div>
+              <div style="background:${subBg};border-radius:12px;padding:10px;margin-bottom:9px;">
+                <div style="font-size:11px;font-weight:700;color:${accentText};margin-bottom:4px;">💡 ${ideaItem ? ideaItem.title : '最近灵感'}</div>
+                <div class="w-muted" style="line-height:1.4;">先自然语言聊完 → AI 抽出结构化卡片 → 一键确认入库并保留原始对话溯源</div>
+              </div>
+              <div style="font-size:11.5px;font-weight:700;margin-bottom:4px;opacity:0.8;">🛒 ${checklistItem ? checklistItem.title : '清单'}</div>
+              ${(checklistItem?.checklist || []).slice(0, 3).map((c, idx) => `
+                <div class="w-todo-line" onclick="toggleChecklistSub('${checklistItem.id}', ${idx});openWidgetPreview()">
+                  <span>${c.done ? '☑️' : '⬜'}</span>
+                  <span style="${c.done?'opacity:0.5;text-decoration:line-through':''}">${c.text}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">📱 桌面小组件样式库</div>
+      <div class="w-pill-tabs">
+        <button class="w-tab ${wSize==='lock'?'active':''}" onclick="openWidgetPreview('lock', null, 0)">锁屏组件</button>
+        <button class="w-tab ${wSize==='small'?'active':''}" onclick="openWidgetPreview('small', null, 0)">小号 2×2</button>
+        <button class="w-tab ${wSize==='medium'?'active':''}" onclick="openWidgetPreview('medium', null, 0)">中号 4×2</button>
+        <button class="w-tab ${wSize==='large'?'active':''}" onclick="openWidgetPreview('large', null, 0)">大号 4×4</button>
+      </div>
+      ${variants.length > 1 ? `
+        <div class="w-pill-tabs">
+          ${variants.map((v, idx) => `
+            <button class="w-tab ${wVar===idx?'active':''}" onclick="openWidgetPreview(null, null, ${idx})">样式：${v}</button>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${wSize !== 'lock' ? `
+        <div class="w-pill-tabs" style="margin-bottom:12px;">
+          <button class="w-tab ${wSkin==='light'?'active':''}" onclick="openWidgetPreview(null, 'light')">☀️ 极简浅色</button>
+          <button class="w-tab ${wSkin==='dark'?'active':''}" onclick="openWidgetPreview(null, 'dark')">🌙 深邃暗夜</button>
+          <button class="w-tab ${wSkin==='glass'?'active':''}" onclick="openWidgetPreview(null, 'glass')">🫧 磨砂透明</button>
+          <button class="w-tab ${wSkin==='morandi'?'active':''}" onclick="openWidgetPreview(null, 'morandi')">🎨 柔和莫兰迪</button>
+        </div>
+      ` : ''}
+      ${previewHtml}
+      <div style="font-size:11.5px;color:var(--text-secondary);text-align:center;margin-bottom:12px;">提示：支持 4 种尺寸 × 多布局 × 4 套皮肤，预览内可直接点击勾选</div>
+      <button class="primary-btn" onclick="closeModal()">完成</button>
+    `);
+  }
+
+  // ==================== DETAILED SETTINGS VIEW ====================
+  function renderSettings() {
+    const s = state.settings;
+    const personaNames = { secretary: '💼 高效秘书风', companion: '🌿 温暖陪伴风', coach: '🔥 严厉督促风' };
+    const extractNames = { both: '实时卡片 + 批量整理', realtime: '仅实时弹出', manual: '仅手动整理' };
+
+    document.getElementById('settingsContainer').innerHTML = `
+      <!-- Profile & Cloud Sync -->
+      <div class="settings-profile">
+        <div class="avatar-circle">智</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:15px;font-weight:700;">个人空间（云同步已开启）</div>
+          <div class="settings-sub">☁️ ${s.lastSync} · 多设备数据安全同步</div>
+        </div>
+        <button class="mini-pill-btn defer" onclick="syncNow()">立即同步</button>
+      </div>
+
+      <!-- 1. Module Customization -->
+      <div class="settings-group-title">功能模块定制（按需开关）</div>
+      <div class="settings-card">
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">📚 首页显示今日课程</div>
+            <div class="settings-sub">在「今日看板」中展示当天课程卡片与周次</div>
+          </div>
+          <div class="toggle ${s.courseShowHome ? 'on' : ''}" onclick="toggleCourseHome()"></div>
+        </div>
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">📅 导航栏显示「课表」入口</div>
+            <div class="settings-sub">在底部悬浮导航栏中添加独立的周课表 Tab</div>
+          </div>
+          <div class="toggle ${s.courseShowNav ? 'on' : ''}" onclick="toggleCourseNav()"></div>
+        </div>
+        ${(s.courseShowHome || s.courseShowNav) ? `
+          <div class="settings-item clickable" onclick="openSemesterConfigModal()">
+            <div>
+              <div style="font-weight:500">学期与节次设置</div>
+              <div class="settings-sub">开学 ${s.semesterStart} · 共 ${s.totalWeeks} 周 · 课前 ${s.courseRemindMin} 分提醒</div>
+            </div>
+            <span class="settings-val">配置 ›</span>
+          </div>
+        ` : ''}
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">🔥 习惯打卡模块</div>
+            <div class="settings-sub">在今日看板中显示每日习惯与连续天数</div>
+          </div>
+          <div class="toggle ${s.habitMode ? 'on' : ''}" onclick="state.settings.habitMode=!state.settings.habitMode;renderSettings();renderToday();showToast(state.settings.habitMode?'已显示习惯打卡':'已隐藏习惯打卡')"></div>
+        </div>
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">🗓️ 同步至手机系统日历</div>
+            <div class="settings-sub">日程${(s.courseShowHome || s.courseShowNav) ? '与课程' : ''}自动写入 iOS / Android 日历</div>
+          </div>
+          <div class="toggle ${s.calendarSync ? 'on' : ''}" onclick="state.settings.calendarSync=!state.settings.calendarSync;renderSettings();showToast(state.settings.calendarSync?'已开启系统日历同步':'已关闭系统日历同步')"></div>
+        </div>
+      </div>
+
+      <!-- 2. BYOK Multi-Model Routing -->
+      <div class="settings-group-title">AI 模型与 BYOK 路由（自填 API Key）</div>
+      <div class="settings-card">
+        <div class="settings-item clickable" onclick="openModelConfigModal('text')">
+          <div>
+            <div style="font-weight:600">文本对话 & 自动整理模型</div>
+            <div class="settings-sub">${s.textModel} · Key 已加密保存</div>
+          </div>
+          <span class="settings-val">配置 ›</span>
+        </div>
+        <div class="settings-item clickable" onclick="openModelConfigModal('vision')">
+          <div>
+            <div style="font-weight:600">识图 & 截图/文档视觉模型</div>
+            <div class="settings-sub">${s.visionModel} · 自动路由识图任务</div>
+          </div>
+          <span class="settings-val">配置 ›</span>
+        </div>
+        <div class="settings-item clickable" onclick="cycleExtractMode()">
+          <div>
+            <div style="font-weight:600">整理卡片触发方式</div>
+            <div class="settings-sub">控制 AI 何时弹出半自动确认卡片</div>
+          </div>
+          <span class="settings-val">${extractNames[s.extractMode]} ›</span>
+        </div>
+      </div>
+
+      <!-- 3. Persona & Reminders -->
+      <div class="settings-group-title">AI 人设与提醒策略</div>
+      <div class="settings-card">
+        <div class="settings-item clickable" onclick="openPersonaEditorModal()">
+          <div>
+            <div style="font-weight:600">默认 AI 人设与 Prompt</div>
+            <div class="settings-sub">${personaNames[state.persona]} · 支持自定义语气</div>
+          </div>
+          <span class="settings-val">编辑 ›</span>
+        </div>
+        <div class="settings-item clickable" onclick="cycleRemindMin()">
+          <div>
+            <div style="font-weight:600">默认提前提醒时间</div>
+            <div class="settings-sub">待办与日程到期前的推送提前量</div>
+          </div>
+          <span class="settings-val">提前 ${s.remindBeforeMin} 分钟 ›</span>
+        </div>
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">🌙 晚间 AI 轻量复盘（${s.eveningReviewTime}）</div>
+            <div class="settings-sub">自动汇总今日未完成事项，询问顺延或拆解</div>
+          </div>
+          <div class="toggle ${s.eveningReviewEnabled ? 'on' : ''}" onclick="state.settings.eveningReviewEnabled=!state.settings.eveningReviewEnabled;renderSettings()"></div>
+        </div>
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">🔕 免打扰时段（${s.dndRange}）</div>
+            <div class="settings-sub">免打扰期间不发起 AI 对话式追问</div>
+          </div>
+          <div class="toggle ${s.dndEnabled ? 'on' : ''}" onclick="state.settings.dndEnabled=!state.settings.dndEnabled;renderSettings()"></div>
+        </div>
+      </div>
+
+      <!-- 4. Appearance & Widgets -->
+      <div class="settings-group-title">外观与桌面小组件</div>
+      <div class="settings-card">
+        <div class="settings-item clickable" onclick="toggleTheme();renderSettings()">
+          <div>
+            <div style="font-weight:600">🌓 深浅色外观模式</div>
+            <div class="settings-sub">现代极简效率风，保护夜间阅读体验</div>
+          </div>
+          <span class="settings-val">${document.documentElement.getAttribute('data-theme') === 'dark' ? '深色' : '浅色'} ›</span>
+        </div>
+        <div class="settings-item clickable" onclick="openWidgetPreview()">
+          <div>
+            <div style="font-weight:600">📱 桌面小组件样式库</div>
+            <div class="settings-sub">锁屏 / 2×2 / 4×2 / 4×4 · 4 套皮肤自由组合</div>
+          </div>
+          <span class="settings-val" style="color:var(--accent);font-weight:600;">去预览 ›</span>
+        </div>
+      </div>
+
+      <!-- 5. Data & Privacy -->
+      <div class="settings-group-title">数据备份与导出</div>
+      <div class="settings-card">
+        <div class="settings-item clickable" onclick="exportMarkdown()">
+          <div>
+            <div style="font-weight:600">⬇ 导出全部笔记与灵感（Markdown）</div>
+            <div class="settings-sub">生成 .md 文件，兼容 Obsidian / Notion</div>
+          </div>
+          <span class="settings-val">导出 ›</span>
+        </div>
+        <div class="settings-item clickable" onclick="exportCSV()">
+          <div>
+            <div style="font-weight:600">⬇ 导出待办与清单（CSV 表格）</div>
+            <div class="settings-sub">可用 Excel / Numbers 直接打开统计</div>
+          </div>
+          <span class="settings-val">导出 ›</span>
+        </div>
+      </div>
+
+      <!-- 6. About & In-App Update -->
+      <div class="settings-group-title">关于与版本更新</div>
+      <div class="settings-card">
+        <div class="settings-item clickable" onclick="openAboutModal()">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="app-icon.jpg" alt="智理" style="width:32px;height:32px;border-radius:8px;object-fit:cover;box-shadow:var(--shadow-sm);" />
+            <div>
+              <div style="font-weight:600">关于智理 AI</div>
+              <div class="settings-sub">当前版本 ${s.appVersion}（${s.buildNumber}）</div>
+            </div>
+          </div>
+          <span class="settings-val">详情 ›</span>
+        </div>
+        <div class="settings-item clickable" onclick="openUpdateModal()">
+          <div>
+            <div style="font-weight:600">🔄 检查应用内更新</div>
+            <div class="settings-sub">${s.hasUpdate ? '发现新版本 ' + s.latestVersion + '，支持应用内热更新/安装包下载' : '当前已是最新版本'}</div>
+          </div>
+          <span class="settings-val">
+            ${s.hasUpdate ? `<span style="background:var(--danger);color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;">NEW</span>` : `<span style="color:var(--success);font-weight:600;">最新</span>`}
+            ›
+          </span>
+        </div>
+        <div class="settings-item">
+          <div>
+            <div style="font-weight:600">自动检查更新</div>
+            <div class="settings-sub">Wi-Fi 环境下自动检测新版本并提示</div>
+          </div>
+          <div class="toggle ${s.autoCheckUpdate ? 'on' : ''}" onclick="state.settings.autoCheckUpdate=!state.settings.autoCheckUpdate;renderSettings()"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function toggleCourseHome() {
+    state.settings.courseShowHome = !state.settings.courseShowHome;
+    renderSettings();
+    renderToday();
+    showToast(state.settings.courseShowHome ? '已开启首页「今日课程」显示' : '已隐藏首页「今日课程」');
+  }
+
+  function toggleCourseNav() {
+    state.settings.courseShowNav = !state.settings.courseShowNav;
+    renderBottomNav();
+    renderSettings();
+    showToast(state.settings.courseShowNav ? '已在底部导航栏添加「课表」' : '已从底部导航栏隐藏「课表」');
+  }
+
+  function syncNow() {
+    state.settings.lastSync = '刚刚同步（云端一致）';
+    renderSettings();
+    showToast('云端数据同步完成 ☁️');
+  }
+
+  function cycleExtractMode() {
+    const order = ['both', 'realtime', 'manual'];
+    const next = order[(order.indexOf(state.settings.extractMode) + 1) % order.length];
+    state.settings.extractMode = next;
+    renderSettings();
+    showToast('已切换整理卡片触发方式');
+  }
+
+  function cycleRemindMin() {
+    const mins = [5, 15, 30, 60];
+    const next = mins[(mins.indexOf(state.settings.remindBeforeMin) + 1) % mins.length];
+    state.settings.remindBeforeMin = next;
+    renderSettings();
+  }
+
+  function openModelConfigModal(kind) {
+    const isText = kind === 'text';
+    const s = state.settings;
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">${isText ? '文本对话 & 提取模型' : '视觉识图 & 文档模型'}</div>
+      <div class="form-group">
+        <label class="form-label">API Base URL（OpenAI 兼容格式）</label>
+        <input id="mBaseUrl" class="form-input" value="${isText ? s.textBaseUrl : s.visionBaseUrl}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">模型名称（Model Name）</label>
+        <input id="mName" class="form-input" value="${isText ? s.textModel : s.visionModel}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">API Key（本地加密保存）</label>
+        <input id="mKey" class="form-input" value="${isText ? s.textKey : s.visionKey}" />
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="extract-btn secondary" style="padding:11px;" onclick="showToast('连接测试成功 · 延迟 210ms ✓')">测试连接</button>
+        <button class="extract-btn confirm" style="padding:11px;" onclick="saveModelConfig('${kind}')">保存渠道</button>
+      </div>
+    `);
+  }
+
+  function saveModelConfig(kind) {
+    const url = document.getElementById('mBaseUrl').value.trim();
+    const name = document.getElementById('mName').value.trim();
+    const key = document.getElementById('mKey').value.trim();
+    if (kind === 'text') {
+      state.settings.textBaseUrl = url || state.settings.textBaseUrl;
+      state.settings.textModel = name || state.settings.textModel;
+      state.settings.textKey = key || state.settings.textKey;
+      document.getElementById('activeModelLabel').textContent = `文本路由: ${state.settings.textModel} (BYOK)`;
+    } else {
+      state.settings.visionBaseUrl = url || state.settings.visionBaseUrl;
+      state.settings.visionModel = name || state.settings.visionModel;
+      state.settings.visionKey = key || state.settings.visionKey;
+    }
+    closeModal();
+    renderSettings();
+    showToast('模型路由配置已保存 ✓');
+  }
+
+  function openPersonaEditorModal() {
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">🎭 自定义 AI 人设</div>
+      <div class="form-group">
+        <label class="form-label">当前风格预设</label>
+        <select id="setPersonaPreset" class="form-select">
+          <option value="secretary" ${state.persona==='secretary'?'selected':''}>💼 高效秘书风</option>
+          <option value="companion" ${state.persona==='companion'?'selected':''}>🌿 温暖陪伴风</option>
+          <option value="coach" ${state.persona==='coach'?'selected':''}>🔥 严厉督促风</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">自定义 System Prompt（控制聊天与提醒语气）</label>
+        <textarea id="setPersonaPrompt" class="form-textarea">${state.settings.personaPrompt}</textarea>
+      </div>
+      <button class="primary-btn" onclick="savePersonaConfig()">保存人设</button>
+    `);
+  }
+
+  function savePersonaConfig() {
+    state.persona = document.getElementById('setPersonaPreset').value;
+    state.settings.personaPrompt = document.getElementById('setPersonaPrompt').value;
+    document.getElementById('personaSelect').value = state.persona;
+    closeModal();
+    renderSettings();
+    showToast('AI 人设已更新 ✓');
+  }
+
+  function openSemesterConfigModal() {
+    const s = state.settings;
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">🎓 学期与课表设置</div>
+      <div class="form-group">
+        <label class="form-label">开学第一周（周一日期）</label>
+        <input id="semStart" type="date" class="form-input" value="${s.semesterStart}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">本学期总周数</label>
+        <input id="semWeeks" type="number" class="form-input" value="${s.totalWeeks}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">课前默认提前提醒（分钟）</label>
+        <input id="semRemind" type="number" class="form-input" value="${s.courseRemindMin}" />
+      </div>
+      <button class="primary-btn" onclick="saveSemesterConfig()">保存学期设置</button>
+    `);
+  }
+
+  function saveSemesterConfig() {
+    state.settings.semesterStart = document.getElementById('semStart').value || '2026-09-01';
+    state.settings.totalWeeks = parseInt(document.getElementById('semWeeks').value, 10) || 16;
+    state.settings.courseRemindMin = parseInt(document.getElementById('semRemind').value, 10) || 15;
+    closeModal();
+    renderSettings();
+    showToast('学期配置已更新 ✓');
+  }
+
+  function openAboutModal() {
+    const s = state.settings;
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div style="text-align:center;padding:8px 0 14px;">
+        <img src="app-icon.jpg" alt="智理 AI" style="width:68px;height:68px;border-radius:16px;box-shadow:var(--shadow-md);margin-bottom:10px;" />
+        <div style="font-size:18px;font-weight:700;">智理 AI</div>
+        <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">版本 ${s.appVersion} · ${s.buildNumber}</div>
+      </div>
+      <div class="settings-card" style="background:var(--bg-app);">
+        <div class="settings-item"><span>产品定位</span><span class="settings-val">AI 对话式个人整理与提醒</span></div>
+        <div class="settings-item"><span>更新通道</span><span class="settings-val">Stable 稳定版（支持应用内更新）</span></div>
+        <div class="settings-item"><span>更新日志</span><span class="settings-val">悬浮导航 · 多样式小组件 · BYOK</span></div>
+      </div>
+      <button class="primary-btn" style="margin-top:8px;" onclick="openUpdateModal()">🔄 检查更新</button>
+    `);
+  }
+
+  function openUpdateModal() {
+    const s = state.settings;
+    if (!s.hasUpdate) {
+      openModal(`
+        <div class="sheet-handle"></div>
+        <div class="sheet-title">🔄 应用内更新</div>
+        <div style="text-align:center;padding:18px 0;">
+          <div style="font-size:34px;margin-bottom:8px;">✅</div>
+          <div style="font-size:15px;font-weight:700;">当前已是最新版本 ${s.appVersion}</div>
+          <div style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">刚刚已完成版本校验，无需更新</div>
+        </div>
+        <button class="primary-btn" onclick="closeModal()">知道了</button>
+      `);
+      return;
+    }
+
+    openModal(`
+      <div class="sheet-handle"></div>
+      <div class="sheet-title">
+        <span>🚀 发现新版本 ${s.latestVersion}</span>
+        <span class="tag-pill" style="background:var(--accent-soft);color:var(--accent);">18.4 MB</span>
+      </div>
+      <div class="card" style="background:var(--bg-app);font-size:13px;line-height:1.65;">
+        <div style="font-weight:700;margin-bottom:4px;">本次更新内容：</div>
+        <div>• 新增 4 套桌面小组件皮肤与锁屏进度环</div>
+        <div>• 课程显示支持首页与底部导航栏独立开关</div>
+        <div>• 优化 AI 对话式提醒的后台唤醒稳定性</div>
+        <div>• 支持应用内增量下载与一键安装更新</div>
+      </div>
+      <div id="updateProgressBox" style="display:none;margin:12px 0;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+          <span id="updateStatusText">正在下载更新包...</span>
+          <span id="updatePctText" style="font-weight:700;color:var(--accent);">0%</span>
+        </div>
+        <div style="height:8px;border-radius:999px;background:var(--bg-card-subtle);overflow:hidden;">
+          <div id="updateBar" style="width:0%;height:100%;background:var(--accent);transition:width 0.18s ease;"></div>
+        </div>
+      </div>
+      <div id="updateBtnRow" style="display:flex;gap:8px;margin-top:12px;">
+        <button class="extract-btn secondary" style="padding:11px;" onclick="closeModal()">稍后再说</button>
+        <button class="extract-btn confirm" style="padding:11px;" onclick="startInAppUpdate()">立即应用内更新</button>
+      </div>
+    `);
+  }
+
+  function startInAppUpdate() {
+    document.getElementById('updateProgressBox').style.display = 'block';
+    document.getElementById('updateBtnRow').style.display = 'none';
+    let pct = 0;
+    const timer = setInterval(() => {
+      pct = Math.min(100, pct + Math.floor(Math.random() * 22 + 12));
+      const bar = document.getElementById('updateBar');
+      const pctTxt = document.getElementById('updatePctText');
+      const stTxt = document.getElementById('updateStatusText');
+      if (!bar) { clearInterval(timer); return; }
+      bar.style.width = pct + '%';
+      pctTxt.textContent = pct + '%';
+      if (pct >= 100) {
+        clearInterval(timer);
+        stTxt.textContent = '校验完成，正在应用更新...';
+        setTimeout(() => {
+          state.settings.appVersion = state.settings.latestVersion;
+          state.settings.buildNumber = 'Build 20261202';
+          state.settings.hasUpdate = false;
+          closeModal();
+          renderSettings();
+          showToast(`已成功更新至 ${state.settings.appVersion} 🎉`);
+        }, 450);
+      }
+    }, 220);
+  }
+
+  function exportMarkdown() {
+    const md = state.items.map(i => `## [${i.category}] ${i.title}\n- 时间：${i.due}\n- 来源：${i.source}\n\n${i.contentMd || ''}\n`).join('\n---\n\n');
+    downloadFile('zhili-backup.md', md, 'text/markdown');
+    showToast('已导出 Markdown 备份');
+  }
+
+  function exportCSV() {
+    const rows = [['类型', '分类', '标题', '时间', '状态']].concat(
+      state.items.map(i => [i.type, i.category, `"${i.title}"`, i.due, i.done ? '已完成' : '未完成'])
+    );
+    downloadFile('zhili-backup.csv', '\uFEFF' + rows.map(r => r.join(',')).join('\n'), 'text/csv');
+    showToast('已导出 CSV 表格');
+  }
+
+  function downloadFile(filename, content, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+    a.download = filename;
+    a.click();
+  }
+
+  // ==================== MODAL HELPERS ====================
+  function openModal(html) {
+    document.getElementById('modalSheet').innerHTML = html;
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('modalBackdrop').classList.remove('open');
+  }
+
+  // Init
+  renderBottomNav();
+  renderToday();
+  renderChat();
+  renderSettings();
+</script>
+</body>
+</html>

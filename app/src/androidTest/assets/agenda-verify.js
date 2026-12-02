@@ -1,0 +1,85 @@
+const check=(v,label)=>{if(!v)throw Error(label);return label};
+const passed=[];
+passed.push(check($('#bottomNav [data-id=course]').textContent.includes('日程'),'日程导航'));
+const old=S.items.find(i=>i.title==='智理整合验收旧待办');
+passed.push(check(old?.startAt?.endsWith('16:35')&&old.due===0,'旧待办截止保留'));
+const migrated=S.items.filter(i=>i.title==='智理整合验收旧作业');
+passed.push(check(migrated.length===1&&Date.parse(migrated[0].endAt)-migrated[0].due===60000,'旧作业迁移一次且保留提前量'));
+openAgenda(todayKey(),'');
+passed.push(check($('#timelineList').textContent.includes('16:35')&&$('#timelineList').textContent.includes(old.title)&&$('#timelineList').textContent.includes('智理整合验收课程'),'单日日程同时含旧课与截止'));
+const sat=day(5-(day().getDay()+6)%7+7),date=ymd(sat),title='智理整合验收周六截止';
+action('newAgenda');
+const form=$('#sheetForm');
+form.elements.title.value=title;
+form.elements.endAt.value=date+'T18:25';
+form.elements.due.value=todayKey()+'T12:00';
+form.requestSubmit();
+const record=S.items.find(i=>i.title===title);
+passed.push(check(record?.endAt===date+'T18:25'&&record.due&&new Date(record.due)<sat,'截止和提醒可独立设置'));
+passed.push(check(!$('#timelineList').textContent.includes(title),'提前提醒日没有伪截止'));
+openAgenda(date,'');
+const row=$('#timelineList [data-id="'+record.id+'"]').closest('.timeline-item');
+passed.push(check(row.textContent.includes('截止')&&row.querySelector('.tl-time').textContent==='18:25','周末截止时间'));
+row.querySelector('button').click();
+passed.push(check(sheet.open&&sheet.textContent.includes('18:25'),'从日程查看原记录'));
+closeSheet();
+action('newAgenda');
+form.elements.title.value='智理整合验收仅日期';form.requestSubmit();
+const allDay=S.items.find(i=>i.title==='智理整合验收仅日期');
+passed.push(check(allDay.planDate===date&&allDay.due===0&&$('#timelineList [data-id="'+allDay.id+'"]').parentNode.textContent.includes('全天'),'仅日期待办无提醒'));
+action('mode','week');
+passed.push(check($('#calTimetablePane').textContent.includes(title),'周安排包含跨周截止'));
+api('toggle',{id:record.id});refresh();
+passed.push(check($('#calTimetablePane [data-id="'+record.id+'"]').textContent.includes('已完成'),'完成状态同步'));
+function enter(name,value){
+ const input=form.elements[name];
+ input.value=value;
+ input.dispatchEvent(new Event('input',{bubbles:true}));
+}
+const changedDate=ymd(day(14));
+action('edit',record.id);
+enter('planDate',changedDate);form.requestSubmit();
+const rescheduled=byId(record.id);
+passed.push(check(rescheduled.planDate===changedDate&&!plannedTime(rescheduled)&&rescheduled.due===record.due,'具体截止改为仅日期，保留提醒'));
+openAgenda(date,'');
+passed.push(check(!$('#timelineList').textContent.includes(title),'旧截止日移除事项'));
+openAgenda(changedDate,'');
+passed.push(check($('#timelineList').textContent.includes(title),'新截止日出现事项'));
+action('edit',record.id);
+enter('endAt',changedDate+'T14:45:26');form.requestSubmit();
+passed.push(check(byId(record.id).endAt===changedDate+'T14:45:26'&&!byId(record.id).planDate,'仅日期改为精确截止'));
+
+function addEvent(suffix,startAt,endAt){
+ const name='智理整合验收'+suffix;
+ api('edit',{item:{kind:'event',category:'生活',title:name,startAt,endAt}});
+ refresh();return S.items.find(i=>i.title===name);
+}
+function dayRow(date,item){
+ openAgenda(date,'');
+ return $('#timelineList [data-id="'+item.id+'"]')?.closest('.timeline-item').textContent||'';
+}
+const nextMonday=7-(day().getDay()+6)%7;
+const sunday=ymd(day(nextMonday-1)),monday=ymd(day(nextMonday)),tuesday=ymd(day(nextMonday+1));
+const overnight=addEvent('跨周活动',sunday+'T22:30',tuesday+'T09:00');
+passed.push(check(dayRow(sunday,overnight).includes('22:30')&&$('#timelineList').textContent.includes('开始'),'跨周活动首日'));
+passed.push(check(dayRow(monday,overnight).includes('全天'),'跨周活动中间日'));
+action('mode','week');
+passed.push(check($('#calTimetablePane').querySelectorAll('[data-id="'+overnight.id+'"].tl-card').length===2,'周视图只列本周的两天'));
+passed.push(check(dayRow(tuesday,overnight).includes('09:00')&&$('#timelineList').textContent.includes('结束'),'跨周活动末日'));
+const midnight=addEvent('午夜结束',sunday+'T20:00',monday+'T00:00');
+passed.push(check(dayRow(sunday,midnight).includes('次日 00:00')&&!dayRow(monday,midnight),'午夜结束不多占一天'));
+const instant=addEvent('零时事项',monday+'T00:00',monday+'T00:00');
+passed.push(check(dayRow(monday,instant).includes('00:00')&&!dayRow(sunday,instant),'零时单点事项'));
+const spanningToday=addEvent('今日仍在进行',ymd(day(-1))+'T22:30:26',ymd(day(1))+'T09:00:12');
+nav('today');
+passed.push(check($('#todayTodoList').textContent.includes(spanningToday.title)&&!$('#overdueContainer').textContent.includes(spanningToday.title),'今日跨日活动不误入逾期'));
+const duration=Date.parse(spanningToday.endAt)-Date.parse(spanningToday.startAt);
+const lead=17*60000;
+api('edit',{item:{...spanningToday,due:Date.parse(spanningToday.startAt)-lead}});refresh();
+action('defer',spanningToday.id);
+const deferred=byId(spanningToday.id);
+passed.push(check(deferred.startAt===ymd(day(1))+'T22:30:26'&&Date.parse(deferred.endAt)-Date.parse(deferred.startAt)===duration&&Date.parse(deferred.startAt)-deferred.due===lead,'跨日顺延保留秒、时长和提前量'));
+openAgenda(tuesday,'');openAgenda('2026-02-31','');
+passed.push(check(weekOffset===0&&selectedWeekday===(day().getDay()+6)%7,'无效入口日期回到今天'));
+openAgenda(todayKey(),'');action('mode','week');
+return JSON.stringify(passed);

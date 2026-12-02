@@ -40,12 +40,31 @@ final class Organizer {
     static JSONObject profile(Keys k)throws Exception{
         return new JSONObject().put("base",k.base()).put("model",k.model()).put("active",k.active()).put("hasKey",k.hasKey()).put("configured",k.configured());
     }
-    JSONObject snapshot()throws Exception {
-        JSONArray items=new JSONArray();for(Ledger.Item i:db.list("1")) items.put(json(i));
-        return new JSONObject().put("items",items).put("messages",rows("SELECT * FROM msg ORDER BY id"))
-            .put("drafts",rows("SELECT * FROM draft ORDER BY id")).put("links",rows("SELECT * FROM message_item"))
-            .put("attachments",rows("SELECT message,name,mime FROM attachment")).put("categoryDefs",rows("SELECT * FROM category ORDER BY position,name")).put("options",options())
-            .put("text",profile(app.keys)).put("vision",profile(app.vision)).put("busy",app.busy)
+    JSONObject messagePage(long through,int limit)throws JSONException {
+        limit=Math.max(1,limit);
+        JSONArray messages=rows("SELECT * FROM (SELECT * FROM msg WHERE id<=? ORDER BY id DESC LIMIT ?) ORDER BY id",
+                Long.toString(through),Long.toString((long)limit+1));
+        boolean earlier=messages.length()>limit;
+        if(earlier)messages.remove(0);
+        long from=messages.length()==0?Long.MAX_VALUE:messages.getJSONObject(0).getLong("id");
+        String[] bounds={Long.toString(from),Long.toString(through)};
+        return new JSONObject().put("messages",messages).put("earlier",earlier)
+                .put("links",rows("SELECT * FROM message_item WHERE message_id BETWEEN ? AND ? ORDER BY rowid",bounds))
+                .put("attachments",rows("SELECT message,name,mime FROM attachment WHERE message BETWEEN ? AND ?",bounds));
+    }
+    JSONObject snapshot(long through,int limit,long knownRevision)throws Exception {
+        Shiyu.Generation job=app.current;
+        long revision=android.database.DatabaseUtils.longForQuery(sql(),"SELECT value FROM archive_revision",null);
+        JSONObject state=messagePage(through,limit).put("itemRevision",revision);
+        if(revision!=knownRevision){
+            JSONArray items=new JSONArray();for(Ledger.Item i:db.list("1"))items.put(json(i));
+            state.put("items",items);
+        }
+        return state
+            .put("drafts",rows("SELECT * FROM draft ORDER BY id"))
+            .put("categoryDefs",rows("SELECT * FROM category ORDER BY position,name")).put("options",options())
+            .put("text",profile(app.keys)).put("vision",profile(app.vision)).put("busy",job!=null)
+            .put("turn",job==null?0:job.turn).put("stage",job==null?"":job.stage)
             .put("notifications",Bells.permitted(app)).put("exact",Bells.precise(app));
     }
     void category(String old,String name,String color,int position)throws JSONException{
@@ -55,6 +74,11 @@ final class Organizer {
             if(!old.equals(name)){
                 if(rows("SELECT name FROM category WHERE name=? UNION SELECT category FROM item WHERE category=?",name,name).length()>0)throw new IllegalArgumentException("已有同名分类");
                 sql.execSQL("UPDATE item SET category=?,version=version+1 WHERE category=?",new Object[]{name,old});
+                ArchivePage.reindex(sql,name);
+                if(!old.isEmpty()){
+                    sql.execSQL("UPDATE category_alias SET name=? WHERE name=?",new Object[]{name,old});
+                    sql.execSQL("INSERT OR REPLACE INTO category_alias VALUES(?,?)",new Object[]{old,name});
+                }
                 JSONArray drafts=rows("SELECT id,payload FROM draft");
                 for(int n=0;n<drafts.length();n++){
                     JSONObject row=drafts.getJSONObject(n),d=object(row.getString("payload"));
@@ -66,6 +90,7 @@ final class Organizer {
                 }
             }
             sql.delete("category","name=?",new String[]{old});
+            sql.delete("category_alias","alias=?",new String[]{name});
             JSONArray ordered=rows("SELECT name FROM category ORDER BY position,name");
             for(int n=0;n<ordered.length();n++)sql.execSQL("UPDATE category SET position=? WHERE name=?",new Object[]{n>=position?n+1:n,ordered.getJSONObject(n).getString("name")});
             sql.execSQL("INSERT INTO category VALUES(?,?,?)",new Object[]{name,color,position});sql.setTransactionSuccessful();
