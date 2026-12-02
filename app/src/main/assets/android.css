@@ -138,3 +138,34 @@ button.extract-title { display: block; }
 .widget-quick { font-size:24px; }
 .heat-cell.logged { background:var(--success); color:white; }
 .widget-note { font-size:11.5px; color:var(--text-secondary); text-align:center; margin:0 0 12px; }
+
+/* Animate the page heading without compositing the scrollable list beneath it. */
+.nav-item { transition: none; }
+#archiveMore { display: block; margin: 12px auto; }
+#archiveMore[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .view.active[data-arrive] > :is(.page-header,.chat-header) {
+    animation: page-arrival 130ms cubic-bezier(.2,.7,.3,1);
+  }
+  .view[data-arrive="forward"] { --entry-x: 8px; }
+  .view[data-arrive="back"] { --entry-x: -8px; }
+  :root:not([data-motion="reduce"]) .nav-icon,
+  :root:not([data-motion="reduce"]) :is(.extract-btn,.send-btn,.icon-btn,.week-nav-btn) {
+    transition: transform 110ms ease-out;
+  }
+  :root:not([data-motion="reduce"]) .nav-item:active .nav-icon,
+  :root:not([data-motion="reduce"]) :is(.extract-btn,.send-btn,.icon-btn,.week-nav-btn):active {
+    transform: scale(.95);
+  }
+  :root:not([data-motion="reduce"]) .sheet[open]::backdrop { animation: sheet-shade 160ms ease-out; }
+}
+@keyframes page-arrival {
+  from { opacity: .84; transform: translateX(var(--entry-x)); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes sheet-shade { from { opacity: 0; } to { opacity: 1; } }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after, :root[data-motion="reduce"] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+}

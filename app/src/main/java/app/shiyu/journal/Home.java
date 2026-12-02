@@ -73,7 +73,7 @@ public class Home extends Activity {
         Organizer o=app.org;long id=p.optLong("id");
         switch(op){
             case "state":return o.snapshot().put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
-                .put("build",getPackageManager().getPackageInfo(getPackageName(),0).versionCode).put("file",pickedName).put("systemDark",
+                .put("build",getPackageManager().getPackageInfo(getPackageName(),0).versionCode).put("file",pickedName).put("reduceMotion", !android.animation.ValueAnimator.areAnimatorsEnabled()).put("systemDark",
                 (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES);
             case "courseOverview":return app.timetable.overview(p.getString("date"),p.optInt("days",1));
             case "openTimetable":app.timetable.launch(this,p);return true;

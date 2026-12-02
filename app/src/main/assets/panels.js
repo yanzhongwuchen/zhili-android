@@ -114,7 +114,7 @@ function widgetGallery(){
      body=card(title('🔥 本周习惯打卡热力','最长连续 '+Math.max(0,...habits.map(streak))+' 天')+`<div class="w-muted">今日已完成 ${progress} 项习惯</div><div class="heat-bar">${heat}</div>`);
    }
  }else if(!widgetVariant){
-   const board=(S.options.homeCourse||S.options.navCourse)?scheduleOverview(day(),1):null;
+   const board=(S.options.homeCourse||S.options.navCourse)?readOverview(day(),1):null;
    const courses=S.options.homeCourse||S.options.navCourse?(board?(board.rows||[]):S.items.filter(i=>courseOn(i,day()))).slice(0,2):[];
    const focus=courses.length?`<div class="w-small-grid">${courses.map(i=>`<div class="w-inset"><small>${esc(i.clock||courseSlot(i))} · ${esc(i.location||'')}</small><b>${esc(i.title)}</b></div>`).join('')}</div>`:`<div class="w-inset">${title('今日专注重点')}${nextBlock}</div>`;
    body=card(title('☀️ 今日总览 · '+shortDate)+focus+title('✅ 今日待办')+taskLines(tasks.slice(0,3))+`<div class="w-heading"><b>🔥 习惯 ${progress}</b>${btn('💬 快捷跟 AI 说','chat','','w-tab')}</div>`);

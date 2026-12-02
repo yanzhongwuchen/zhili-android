@@ -4,7 +4,7 @@
 
 ## 安装
 
-在仓库的 **Releases** 中下载 `zhili-1.1.0.apk`。支持 Android 8.0 及以上及常用 ARM、x86 架构。已有同签名的「智理」或「拾语」可以覆盖安装。对话与看板使用 Android System WebView。
+在仓库的 **Releases** 中下载 `zhili-1.1.1.apk`。支持 Android 8.0 及以上及常用 ARM、x86 架构。已有同签名的「智理」或「拾语」可以覆盖安装。对话与看板使用 Android System WebView。
 
 ## 使用
 

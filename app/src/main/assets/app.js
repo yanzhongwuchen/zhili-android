@@ -23,7 +23,7 @@ function api(op,p={}){const result=JSON.parse(Device.call(op,JSON.stringify(p)))
 function notify(t){const host=sheet.open?sheet:document.body;host.append($('#toast'));$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
 let batchRequested=false;
 function refresh(){try{
- const previous=S, next=api('state');S=next;for(const d of S.drafts)d.item=JSON.parse(d.payload);draw();
+ const previous=S, next=api('state');lastOverview=null;S=next;for(const d of S.drafts)d.item=JSON.parse(d.payload);draw();
  if(previous.busy&&!S.busy){
    const showBatch=batchRequested||S.options.reviewMode==='batch';batchRequested=false;
    if(showBatch&&tab==='chat'&&!sheet.open&&S.drafts.length>previous.drafts.length)batchPanel();
@@ -31,13 +31,30 @@ function refresh(){try{
 }catch(e){notify(e.message)}}
 function mutate(op,p,message){api(op,p);refresh();if(message)notify(message)}
 function nav(t){
+ const previous=tab;
+ if(t==='archive' && t!==previous)archiveShown=0;
  tab=t;
  draw();
  const active=document.querySelector('.view.active');
- if(active)active.scrollTop=0;
+ if(active){
+   if(previous!==tab){
+     const order=Object.keys(tabs);
+     active.dataset.arrive=order.indexOf(tab)>order.indexOf(previous)?'forward':'back';
+   }
+   active.scrollTop=0;
+ }
  if(t==='chat')main.scrollTop=main.scrollHeight;
 }
-function modal(title,body,foot,save){if(sheet.open)sheet.close();$('#sheetTitle').textContent=title;$('#sheetBody').innerHTML=body;$('#sheetFoot').innerHTML=foot||'';submitSheet=save||null;sheet.showModal();sheet.scrollTop=0}
+function modal(title,body,foot,save){
+ const replacing=sheet.open;
+ $('#sheetTitle').textContent=title;
+ $('#sheetBody').innerHTML=body;
+ $('#sheetFoot').innerHTML=foot||'';
+ submitSheet=save||null;
+ if(replacing)sheet.querySelector('.sheet-handle').focus({preventScroll:true});
+ else sheet.showModal();
+ sheet.scrollTop=0;
+}
 function closeSheet(){if(sheet.open)sheet.close()}
 function goBack(){if(sheet.open){closeSheet();return true}if(tab!=='today'){nav('today');return true}return false}
 function openTarget(id,chat){refresh();if(chat){replyTarget=id;nav('chat');$('#input').focus()}else if(byId(id))detail(id)}
@@ -77,7 +94,8 @@ function action(act,id=''){
  case 'tag':tag=id;draw();break;
  case 'type':type=id;draw();break;
  case 'ask':if(!S.text.active)throw Error('请先在设置中接入文本模型');nav('chat');$('#input').value=terms?'帮我在归档中查找：'+terms:'帮我在归档中查找：';$('#input').focus();break;
- case 'earlier':chatLimit+=50;draw();break;
+ case 'earlier':showEarlier();break;
+ case 'moreArchive':appendArchivePage();break;
  case 'example':$('#input').value='明天下午三点提醒我交实验报告';$('#input').focus();break;
  case 'send':send();break;
  case 'retry':mutate('send',{retry:Number(id)});break;
@@ -97,7 +115,7 @@ function action(act,id=''){
  }}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;try{action(b.dataset.a,b.dataset.id)}catch(error){notify(error.message)}});
 $('#sheetForm').addEventListener('submit',e=>{e.preventDefault();try{submitSheet?.(new FormData(e.target))}catch(error){notify(error.message)}});
-document.addEventListener('input',e=>{if(e.target.id==='search'){terms=e.target.value;$('#results').innerHTML=archiveResults()}});
+document.addEventListener('input',e=>{if(e.target.id==='search'){terms=e.target.value;renderArchiveResults()}});
 // Keep focus on the composer until the tap finishes. Some Android IMEs resize the
 // page between pointer-down and click when the button takes focus.
 $('[data-a=send]').addEventListener('mousedown',e=>e.preventDefault());

@@ -19,14 +19,21 @@ function courseBadge(i, now) {
  return (hour >= 18 ? '今晚 ' : '今日 ') + i.clock;
 }
 const accentClass = i => 'course-tone-'+(i.tone ?? ((i.id-1)%6));
-function scheduleOverview(date, days) {
+let lastOverview;
+function readOverview(date,days){
  if(!S.nativeTimetable)return null;
- const board=api('courseOverview',{date:ymd(date),days});
- if(!board.ready)return null;
+ const key=ymd(date);
+ if(lastOverview?.state===S && lastOverview.date===key && lastOverview.days===days)return lastOverview.board;
+ const board=api('courseOverview',{date:key,days});
+ lastOverview=board.ready&&!board.error?{state:S,date:key,days,board}:null;
+ return board.ready?board:null;
+}
+function scheduleOverview(date,days){
+ const board=readOverview(date,days);
  nativeLessons.clear();
- for(const i of board.rows||[]){
-   i.id='native-'+encodeURIComponent(JSON.stringify([i.schedule,i.session,i.date,i.originalDate]));
-   nativeLessons.set(i.id,i);
+ for(const lesson of board?.rows||[]){
+   lesson.id='native-'+encodeURIComponent(JSON.stringify([lesson.schedule,lesson.session,lesson.date,lesson.originalDate]));
+   nativeLessons.set(lesson.id,lesson);
  }
  return board;
 }
@@ -79,12 +86,35 @@ function renderCalendar(){
  const board=scheduleOverview(dates[0],7);
  const courses=dates.map(d=>(board?(board.rows||[]).filter(i=>i.date===ymd(d)):S.items.filter(i=>courseOn(i,d))).sort((a,b)=>a.period-b.period));
  const days=Math.max(5,...courses.map((list,n)=>list.length?n+1:0));
- const periods=Math.max(board?.sections?.length||8,...courses.flat().map(i=>Math.min(180,Number(i.periodEnd||i.period||1))));
  const inWeek=calendarMode==='week',semester=termStart();
  $('#view-course .page-subtitle').textContent=board?.error?'课程同步未完成 · '+board.error:board?.name||`${semester.getFullYear()}${semester.getMonth()<6?'春':'秋'}季学期 · 支持单双周`;
  $('#calTimetablePane').hidden=!inWeek; $('#calTimelinePane').hidden=inWeek;
  $('#seg-timetable').classList.toggle('active',inWeek);$('#seg-timeline').classList.toggle('active',!inWeek);
  $('#weekLabel').textContent=weekLabel(dates[0],board?.semester);
+ const periodTimes=board?.sections||['08:00','08:55','10:00','10:55','14:00','14:55','19:00','19:55'];
+ if(inWeek){
+   const periods=Math.max(board?.sections?.length||8,...courses.flat().map(i=>Math.min(180,Number(i.periodEnd||i.period||1))));
+   renderWeekGrid(courses, dates, days, periods, periodTimes);
+   return;
+ }
+ const first=dates[0].getTime(), end=day(monday+7).getTime();
+ const scheduled=dates.map(()=>[]);
+ for(const item of S.items){
+   if(item.kind==='course')continue;
+   const time=moment(item);
+   if(time>=first && time<end)scheduled[(new Date(time).getDay()+6)%7].push(item);
+ }
+ const timelineDays=Math.max(days,selectedWeekday+1,...scheduled.map((list,n)=>list.length?n+1:0));
+ $('#dayStrip').innerHTML=dates.slice(0,timelineDays).map((d,n)=>`<button class="day-pill ${n===selectedWeekday?'active':''}" data-a="day" data-id="${n}"><div class="dow">${weekdays[n]}</div><div class="dom">${d.getDate()}</div></button>`).join('');
+ const list=[...courses[selectedWeekday],...scheduled[selectedWeekday].filter(i=>!i.done)];
+ const when=i=>i.kind==='course'?i.clock||periodTimes[(i.period||1)-1]||'':i.planDate&&!i.startAt?'全天':clock(new Date(moment(i)));
+ $('#timelineList').innerHTML=list.sort((a,b)=>when(a).localeCompare(when(b))).map(i=>{
+   const course=i.kind==='course',task=i.kind==='task';
+   const sub=course?[i.separateTime?i.clock+'–'+i.endClock:courseSlot(i),i.location,i.teacher]:[i.category,i.location,i.due?'提醒 '+stamp(i.due):''];
+   return `<div class="timeline-item"><span class="tl-time">${esc(when(i))}</span>${entryButton(i,`<div class="tl-title">${course?'📚':task?'✅':'📅'} ${esc(i.title)}</div><div class="tl-sub">${sub.filter(Boolean).map(esc).join(' · ')}</div>`,'tl-card '+(course?accentClass(i):task?'course-tone-0':'timeline-event'))}</div>`;
+ }).join('')||box(empty('当天暂无安排，轻松一下 ✨'));
+}
+function renderWeekGrid(courses,dates,days,periods,periodTimes){
  const grid=$('#timetableGrid');
  grid.style.gridTemplateColumns=`28px repeat(${days},minmax(0,1fr))`;
  let html='<div></div>'+dates.slice(0,days).map((d,n)=>`<div class="tt-head ${ymd(d)===todayKey()?'today':''}">${weekdays[n]}</div>`).join('');
@@ -99,7 +129,6 @@ function renderCalendar(){
    }
    return merged;
  });
- const periodTimes=board?.sections||['08:00','08:55','10:00','10:55','14:00','14:55','19:00','19:55'];
  for(let n=1;n<=periods;n++){
    html+=`<div class="tt-period"><b>${n}</b><span>${periodTimes[n-1]||''}</span></div>`;
    for(let d=0;d<days;d++){
@@ -111,16 +140,7 @@ function renderCalendar(){
    }
  }
  grid.innerHTML=html;
- grid.querySelectorAll('[data-span]').forEach(el=>el.style.gridRow='span '+el.dataset.span);
- const timelineDays=Math.max(days,selectedWeekday+1,...dates.map((d,n)=>S.items.some(i=>i.kind!=='course'&&belongs(i,d))?n+1:0));
- $('#dayStrip').innerHTML=dates.slice(0,timelineDays).map((d,n)=>`<button class="day-pill ${n===selectedWeekday?'active':''}" data-a="day" data-id="${n}"><div class="dow">${weekdays[n]}</div><div class="dom">${d.getDate()}</div></button>`).join('');
- const date=dates[selectedWeekday],list=[...courses[selectedWeekday],...S.items.filter(i=>i.kind!=='course'&&!i.done&&belongs(i,date))];
- const when=i=>i.kind==='course'?i.clock||periodTimes[(i.period||1)-1]||'':i.planDate&&!i.startAt?'全天':clock(new Date(moment(i)));
- $('#timelineList').innerHTML=list.sort((a,b)=>when(a).localeCompare(when(b))).map(i=>{
-   const course=i.kind==='course',task=i.kind==='task';
-   const sub=course?[i.separateTime?i.clock+'–'+i.endClock:courseSlot(i),i.location,i.teacher]:[i.category,i.location,i.due?'提醒 '+stamp(i.due):''];
-   return `<div class="timeline-item"><span class="tl-time">${esc(when(i))}</span>${entryButton(i,`<div class="tl-title">${course?'📚':task?'✅':'📅'} ${esc(i.title)}</div><div class="tl-sub">${sub.filter(Boolean).map(esc).join(' · ')}</div>`,'tl-card '+(course?accentClass(i):task?'course-tone-0':'timeline-event'))}</div>`;
- }).join('')||box(empty('当天暂无安排，轻松一下 ✨'));
+ for(const block of grid.querySelectorAll('[data-span]'))block.style.gridRow='span '+block.dataset.span;
 }
 
 function extraction(i,id,saved){
@@ -129,6 +149,40 @@ function extraction(i,id,saved){
  const title=saved?entryButton(i,esc(i.title),'bare extract-title'):`<button type="button" class="bare extract-title" data-a="editDraft" data-id="${id}" title="微调整理卡" aria-label="微调：${esc(i.title)}">${esc(i.title)}</button>`;
  return `<div class="extract-card ${saved?'saved':''}"><div class="extract-head"><span>${heading}${esc(i.category)}</span><span>${esc(kind)}</span></div>${title}<div class="extract-meta">🕒 ${esc(i.due?stamp(i.due):i.startAt||i.planDate||'随时查看')}</div>${saved?'':`<div class="extract-actions">${btn(i.id?'确认更新':'✓ 存入','saveDraft',id,'extract-btn confirm')}${btn('忽略','dismiss',id,'extract-btn secondary')}</div>`}</div>`;
 }
+const messageRows=new Map();
+function updateMessageRows(rows){
+ const wanted=new Set(rows.map(([id])=>id));
+ for(const [id,row] of messageRows){
+   if(!wanted.has(id)){row.node.remove();messageRows.delete(id);}
+ }
+ let cursor=main.firstElementChild;
+ for(const [id,html] of rows){
+   let row=messageRows.get(id);
+   if(!row || row.html!==html){
+     if(row){
+       row.node.insertAdjacentHTML('beforebegin',html);
+       const node=row.node.previousElementSibling;
+       if(cursor===row.node)cursor=node;
+       row.node.remove();
+       row={html,node};
+     }else{
+       if(cursor)cursor.insertAdjacentHTML('beforebegin',html);
+       else main.insertAdjacentHTML('beforeend',html);
+       row={html,node:cursor?cursor.previousElementSibling:main.lastElementChild};
+     }
+     messageRows.set(id,row);
+   }
+   if(row.node!==cursor && row.node.nextElementSibling!==cursor)main.insertBefore(row.node,cursor);
+   cursor=row.node.nextElementSibling;
+ }
+}
+function showEarlier(){
+ const anchor=main.querySelector('.msg-row');
+ const top=anchor?.getBoundingClientRect().top;
+ chatLimit+=50;
+ renderChat();
+ if(anchor?.isConnected)main.scrollTop+=anchor.getBoundingClientRect().top-top;
+}
 function renderChat(){
  const stick=main.scrollHeight-main.scrollTop-main.clientHeight<70,top=main.scrollTop;
  $('#personaSelect').value=Object.keys(personas).find(k=>personas[k]===(S.options.persona||'高效秘书'))||'custom';
@@ -136,25 +190,69 @@ function renderChat(){
  $('#attachment').innerHTML=(S.file?btn('附件：'+S.file+' ×','unfile','','tool-chip'):'')+(replyTarget&&byId(replyTarget)?btn('回复：'+byId(replyTarget).title+' ×','unreply','','tool-chip'):'');
  $('#attachment').hidden=!$('#attachment').childElementCount;
  $('[data-a=send]').disabled=S.busy;
- const early=S.messages.length>chatLimit?btn('查看更早的对话','earlier','','tool-chip'):'';
- const messages=S.messages.slice(-chatLimit).map(m=>{
-   const user=m.role==='user',file=S.attachments.find(a=>a.message===m.id);
-   const links=S.links.filter(l=>l.message_id===m.id).map(l=>byId(l.item_id)).filter(Boolean);
+ const visible=S.messages.slice(-chatLimit);
+ const related=new Map(visible.map(m=>[m.id,{drafts:[],links:[],file:null}]));
+ for(const file of S.attachments){
+   const data=related.get(file.message);
+   if(data&&!data.file)data.file=file;
+ }
+ for(const draft of S.drafts)related.get(draft.reply)?.drafts.push(draft);
+ if(S.links.length){
+   const items=new Map(S.items.map(i=>[i.id,i]));
+   for(const link of S.links){
+     const record=items.get(link.item_id);
+     if(record)related.get(link.message_id)?.links.push(record);
+   }
+ }
+ const rows=[];
+ if(S.messages.length>chatLimit)rows.push(['earlier',btn('查看更早的对话','earlier','','tool-chip')]);
+ for(const m of visible){
+   const data=related.get(m.id), file=data.file, user=m.role==='user';
    const status=m.state==='pending'?'<small>正在整理…</small>':m.state!=='ok'?`<small>${esc(m.state)} ${btn('重试','retry',m.id,'tool-chip')}</small>`:'';
-   return `<article class="msg-row ${user?'user':'ai'}" id="msg-${m.id}"><div class="msg-bubble">${esc(m.body)}</div>${status}${file?btn(file.name,'sourceFile',m.id,'tool-chip'):''}${S.drafts.filter(d=>d.reply===m.id).map(d=>extraction(d.item,d.id,false)).join('')}${links.map(i=>extraction(i,0,true)).join('')}</article>`;
- });
- main.innerHTML=early+messages.join('')||`<div class="msg-row ai"><div class="msg-bubble">想整理什么？可以直接告诉我，也可以粘贴一段聊天记录。</div>${btn('明天下午三点提醒我交实验报告','example','','tool-chip')}</div>`;
+   const html=`<article class="msg-row ${user?'user':'ai'}" id="msg-${m.id}"><div class="msg-bubble">${esc(m.body)}</div>${status}${file?btn(file.name,'sourceFile',m.id,'tool-chip'):''}${data.drafts.map(d=>extraction(d.item,d.id,false)).join('')}${data.links.map(i=>extraction(i,0,true)).join('')}</article>`;
+   rows.push([m.id,html]);
+ }
+ if(!rows.length)rows.push(['empty',`<div class="msg-row ai"><div class="msg-bubble">想整理什么？可以直接告诉我，也可以粘贴一段聊天记录。</div>${btn('明天下午三点提醒我交实验报告','example','','tool-chip')}</div>`]);
+ updateMessageRows(rows);
  main.scrollTop=stick?main.scrollHeight:top;
 }
 
 let aiSearch=false, searchTurn=0;
-function archiveResults(){
- const q=terms.trim().toLowerCase();
- const items=S.items.filter(i=>(!cat||i.category===cat)&&(!type||i.kind===type)&&(!tag||(i.tags||[]).includes(tag))&&(!q||aiSearch||[i.title,i.detail,i.category,...(i.tags||[])].join(' ').toLowerCase().includes(q)));
- return items.map(i=>{
+const archivePageSize=40;
+const moreArchive=$('#archiveMore');
+let archiveMatches=[], archiveShown=0, archiveFilterKey='';
+const archiveSearchText=new WeakMap();
+function searchableText(item){
+ if(!archiveSearchText.has(item)){
+   archiveSearchText.set(item,[item.title,item.detail,item.category,...(item.tags||[])].join(' ').toLowerCase());
+ }
+ return archiveSearchText.get(item);
+}
+function archiveCard(i){
    const checks=(i.checks||[]).map((c,n)=>`<button class="checklist-preview-item bare ${c.done?'completed':''}" data-a="subcheck" data-id="${i.id},${n}" aria-pressed="${!!c.done}"><span>${c.done?'☑️':'⬜'}</span><span>${esc(c.text)}</span></button>`).join('');
    return `<article class="archive-card" data-a="detail" data-id="${i.id}"><div class="archive-card-head"><span class="type-badge type-${esc(i.kind)}">${esc(kinds[i.kind])} · ${esc(i.category)}</span>${sourcePill(i)}</div>${entryButton(i,esc(i.title),'bare archive-title')}${checks||`<div class="archive-preview">${esc((i.detail||'').slice(0,88))}${(i.detail||'').length>88?'…':''}</div>`}<div class="todo-meta archive-meta">${(i.tags||[]).map(t=>btn('#'+t,'tag',t,'tag-pill')).join('')}<span class="archive-date">${esc(timeLabel(i))}</span></div></article>`;
- }).join('')||box(empty(S.items.length?'没有符合条件的记录':'暂时没有归档记录'));
+}
+function appendArchivePage(){
+ const next=archiveMatches.slice(archiveShown,archiveShown+archivePageSize);
+ if(next.length)$('#results').insertAdjacentHTML('beforeend',next.map(archiveCard).join(''));
+ archiveShown+=next.length;
+ moreArchive.hidden=archiveShown>=archiveMatches.length;
+}
+function renderArchiveResults(){
+ const q=terms.trim().toLowerCase();
+ const key=JSON.stringify([cat,type,tag,q,aiSearch]);
+ const limit=key===archiveFilterKey?Math.max(archivePageSize,archiveShown):archivePageSize;
+ archiveFilterKey=key;
+ archiveMatches=S.items.filter(i=>(!cat||i.category===cat)&&(!type||i.kind===type)&&(!tag||(i.tags||[]).includes(tag))&&(!q||aiSearch||searchableText(i).includes(q)));
+ archiveShown=Math.min(limit,archiveMatches.length);
+ $('#results').innerHTML=archiveShown?archiveMatches.slice(0,archiveShown).map(archiveCard).join(''):box(empty(S.items.length?'没有符合条件的记录':'暂时没有归档记录'));
+ moreArchive.hidden=archiveShown>=archiveMatches.length;
+}
+if('IntersectionObserver' in window){
+ const observer=new IntersectionObserver(entries=>{
+   if(tab==='archive'&&!moreArchive.hidden&&entries.some(entry=>entry.isIntersecting))appendArchivePage();
+ },{root:$('#view-archive'),rootMargin:'320px 0px'});
+ observer.observe(moreArchive);
 }
 function renderArchive(){
  const input=$('#search');if(input.value!==terms)input.value=terms;
@@ -167,15 +265,26 @@ function renderArchive(){
  const result=pos>=0&&S.messages[pos+1]?.role==='assistant'?S.messages[pos+1]:null;
  answer.hidden=!aiSearch||pos<0;
  if(!answer.hidden)answer.textContent=result?.body||(S.messages[pos].state==='pending'?'正在检索归档…':S.messages[pos].state);
- $('#results').innerHTML=archiveResults();
+ renderArchiveResults();
 }
 function draw(){
  if(tab==='course'&&!S.options.homeCourse&&!S.options.navCourse)tab='today';
  const dark=S.options.theme==='dark'||(S.options.theme!=='light'&&S.systemDark);
  document.documentElement.dataset.theme=dark?'dark':'light';
+ document.documentElement.dataset.motion=S.reduceMotion?'reduce':'normal';
  if(lastTheme!==dark){api('theme',{dark});lastTheme=dark;}
  for(const el of document.querySelectorAll('.view'))el.classList.toggle('active',el.id==='view-'+tab);
  if(tab==='settings')$('#settingsContainer').innerHTML=settings();
  else ({today:renderToday,chat:renderChat,archive:renderArchive,course:renderCalendar})[tab]();
- $('#bottomNav').innerHTML=Object.entries(tabs).filter(([k])=>k!=='course'||S.options.navCourse).map(([k,label])=>`<button class="nav-item ${k===tab?'active':''}" data-a="nav" data-id="${k}" aria-label="${esc(label)}" aria-current="${k===tab?'page':'false'}"><span class="nav-icon">${navIcons[k]}</span><span>${esc(label)}</span></button>`).join('');
+ const nav=$('#bottomNav');
+ const navMode=S.options.navCourse?'with-course':'standard';
+ if(nav.dataset.mode!==navMode){
+   nav.innerHTML=Object.entries(tabs).filter(([k])=>k!=='course'||S.options.navCourse).map(([k,label])=>`<button class="nav-item" data-a="nav" data-id="${k}" aria-label="${esc(label)}"><span class="nav-icon">${navIcons[k]}</span><span>${esc(label)}</span></button>`).join('');
+   nav.dataset.mode=navMode;
+ }
+ for(const button of nav.children){
+   const selected=button.dataset.id===tab;
+   button.classList.toggle('active',selected);
+   button.setAttribute('aria-current',selected?'page':'false');
+ }
 }
