@@ -47,10 +47,16 @@ function detail(id){
  const original=S.messages.find(m=>m.id===record.source);
  const sourceName=original?'来自 AI 对话 · '+stamp(original.at):'手动创建';
  const footer=(record.source?btn("💬 查看原对话","source",record.source,"source-pill"):"");
- modal("编辑记录（支持 Markdown）",form+checks+`<div class="detail-tools"><span>来源锚点：${esc(sourceName)}</span><details><summary>更多操作</summary>${extra}${record.kind==="event"&&moment(record)?btn("添加到系统日历","calendar",record.id) :""}<div class="detail">${md(record.detail)}</div></details></div>`,saveButton("保存修改"),f=>{
+ modal("编辑记录（支持 Markdown）",form+checks+`<div class="detail-tools"><span>来源锚点：${esc(sourceName)}</span><details><summary>更多操作</summary>${extra}${record.kind==="event"&&moment(record)?btn("添加到系统日历","calendar",record.id) :""}<div class="detail"></div></details></div>`,saveButton("保存修改"),f=>{
  const item={...record,title:f.get("title").trim(),category:f.get("category"),detail:f.get("detail")};
  if(record.checks)item.checks=record.checks.map((c,n)=>({...c,done:f.has("check-"+n)}));
  mutate("edit",{item},"已保存修改");closeSheet();
+ });
+ const more=sheet.querySelector('.detail-tools details');
+ more.addEventListener('toggle',function renderPreview(){
+   if(!more.open)return;
+   more.querySelector('.detail').innerHTML=md(record.detail);
+   more.removeEventListener('toggle',renderPreview);
  });
  if(footer)$("#sheetTitle").insertAdjacentHTML("beforeend",footer);
 }
@@ -65,12 +71,94 @@ function courseDetail(i){
  modal("📚 课程详情",body+(S.nativeTimetable?btn("在课表中查看","archiveCourse",i.id,"secondary"):""),btn("删除","delete",i.id,"danger")+btn("编辑课程","edit",i.id,"primary-btn"));
 }
 function prefs(changes,msg){mutate('options',{options:{...S.options,...changes}},msg)}
+const providerBases={
+ deepseek:{label:'DeepSeek',base:'https://api.deepseek.com'},
+ aliyun:{label:'阿里云百炼（北京）',base:'https://dashscope.aliyuncs.com/compatible-mode/v1'},
+ openai:{label:'OpenAI',base:'https://api.openai.com/v1'},
+ custom:{label:'自定义兼容接口',base:''}
+};
+let profileRequest=0;
+function profileResult(id,result){
+ const status=$('#profileStatus');
+ if(status)status.dispatchEvent(new CustomEvent('profile-result',{detail:{id,result}}));
+}
 function profile(role){
- const k=S[role];
- const body=field('API Base URL（OpenAI 兼容格式）',input('base',k.base,'url','required'))+field('模型名称（Model Name）',input('model',k.model,'text','required'))+field('API Key（本地加密保存）',input('key','','password',`autocomplete="off" placeholder="${k.hasKey?'已加密保存 · 留空沿用同一接口的密钥':'填写服务商提供的密钥'}"`))+checkline('active','启用此模型',k.active)+(k.hasKey?checkline('clearKey','清除已保存的密钥',false):'')+'<p class="hint">支持 OpenAI 兼容的 Chat Completions 接口。切换地址时请重新填写密钥。</p>';
- const values=f=>({role,active:f.has('active'),base:f.get('base'),model:f.get('model'),key:f.get('key'),clearKey:f.has('clearKey')});
- modal(role==='text'?'文本对话 & 提取模型':'视觉识图 & 文档模型',body,'<button type="button" class="secondary" id="testProfile">测试连接</button>'+saveButton('保存渠道'),f=>{mutate('profile',values(f),'模型配置已保存');closeSheet()});
- $('#testProfile').onclick=()=>{try{api('testProfile',values(new FormData($('#sheetForm'))));notify('正在测试接口…')}catch(e){notify(e.message)}};
+ const saved=S[role], vision=role==='vision';
+ const normalize=base=>base.trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'');
+ const savedBase=normalize(saved.base);
+ const known=Object.keys(providerBases).find(key=>providerBases[key].base===savedBase)
+     ||(savedBase==='https://api.deepseek.com/v1'?'deepseek':'custom');
+ const initial=saved.configured?known:(vision?'aliyun':'deepseek');
+ const baseFor=key=>saved.configured&&key===known?saved.base:providerBases[key].base;
+ const options=Object.fromEntries(Object.entries(providerBases).map(([key,p])=>[key,p.label]));
+ const body=field('服务商',select('provider',options,initial))
+   +field('API 地址',input('base',baseFor(initial),'url','required autocomplete="off" placeholder="https://…/v1"'))
+   +field('API Key',input('key','','password','autocomplete="off" autocapitalize="none" spellcheck="false"'))
+   +(saved.hasKey?checkline('clearKey','清除已保存的密钥',false):'')
+   +'<button type="button" class="secondary" id="fetchModels">获取可用模型</button>'
+   +'<label class="form-group" id="modelChoices" hidden><span class="form-label">服务商返回的模型</span><select class="form-select"></select></label>'
+   +field('模型 ID',input('model',saved.configured?saved.model:'','text','required spellcheck="false" placeholder="从列表选择，或手动输入"'))
+   +checkline('active',vision?'启用视觉识图':'启用文本对话与整理',saved.configured?saved.active:true)
+   +'<p class="hint">'+(vision?'请选择支持图片输入的模型。测试会向此地址发送应用生成的蓝色图片。':'测试会向此地址发送一条简短消息。')+'费用按服务商规则计算。</p>'
+   +'<p id="profileStatus" class="hint" role="status" aria-live="polite"></p>';
+ const values=f=>({role,base:f.get('base')||'',model:f.get('model')||'',key:f.get('key')||'',active:f.has('active'),clearKey:f.has('clearKey')});
+ modal(vision?'接入视觉模型':'接入文本模型',body,'<button id="testProfile" type="button" class="secondary">测试连接</button>'+saveButton('保存配置'),f=>{
+   mutate('profile',values(f),'模型配置已保存');closeSheet();
+ });
+ const form=$('#sheetForm'),{provider,base,model,key,clearKey}=form.elements;
+ const status=$('#profileStatus'),choices=$('#modelChoices'),list=choices.querySelector('select');
+ const fetch=$('#fetchModels'),test=$('#testProfile');
+ let pending=0;
+ function invalidate(dropList){
+   pending=0;fetch.disabled=false;test.disabled=false;status.textContent='';
+   if(dropList){list.replaceChildren();choices.hidden=true;}
+ }
+ function syncKey(){
+   const same=saved.hasKey&&normalize(base.value)===savedBase;
+   if(clearKey){
+     clearKey.closest('label').hidden=!same;
+     if(!same)clearKey.checked=false;
+   }
+   key.disabled=!!clearKey?.checked;
+   key.placeholder=same?'已加密保存，留空沿用':'填写密钥，无鉴权的本机服务可留空';
+ }
+ base.readOnly=initial!=='custom';syncKey();
+ provider.onchange=()=>{
+   invalidate(true);key.value='';if(clearKey)clearKey.checked=false;
+   base.value=baseFor(provider.value);base.readOnly=provider.value!=='custom';
+   model.value=saved.configured&&provider.value===known?saved.model:'';
+   syncKey();
+ };
+ base.oninput=()=>{invalidate(true);key.value='';model.value='';syncKey();};
+ key.oninput=()=>invalidate(true);
+ if(clearKey)clearKey.onchange=()=>{invalidate(true);key.value='';syncKey();};
+ model.oninput=()=>{invalidate(false);list.value=model.value;};
+ list.onchange=()=>{if(list.value){model.value=list.value;invalidate(false);}};
+ function check(op){
+   const args=values(new FormData(form));
+   if(!base.reportValidity() || (op==='testProfile'&&!model.reportValidity()))return;
+   pending=++profileRequest;fetch.disabled=true;test.disabled=true;
+   status.textContent=op==='listModels'?'正在读取模型列表…':'正在等待模型回复…';
+   try{api(op,{...args,requestId:pending});}
+   catch(e){invalidate(false);status.textContent=e.message;}
+ }
+ fetch.onclick=()=>check('listModels');test.onclick=()=>check('testProfile');
+ status.addEventListener('profile-result',e=>{
+   const {id,result}=e.detail;
+   if(id!==pending||!sheet.open)return;
+   invalidate(false);
+   if(result.error){status.textContent=result.error;return;}
+   if(result.models){
+     const options=document.createDocumentFragment();
+     options.append(new Option('请选择模型',''));
+     for(const name of result.models)options.append(new Option(name,name));
+     list.replaceChildren(options);
+     choices.hidden=false;
+     if(!model.value&&result.models.length===1)model.value=result.models[0];
+     list.value=result.models.includes(model.value)?model.value:'';
+     status.textContent='已读取 '+result.models.length+' 个模型。';
+   }else status.textContent=result.message;
+ });
 }
 function exportDialog(defaultFormat){
  modal('导出归档',field('分类',select('category',Object.fromEntries([['','全部分类'],...categories().map(c=>[c,c])]),cat))+field('格式',select('format',{md:'Markdown',csv:'CSV'},defaultFormat||'md')),saveButton('选择保存位置'),f=>{

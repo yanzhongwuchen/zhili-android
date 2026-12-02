@@ -89,32 +89,69 @@ final class Mind {
         return new Result(reply,edited);
     }
     static String complete(Keys.Connection config,JSONObject request)throws Exception {
-        HttpURLConnection connection=(HttpURLConnection)config.endpoint().openConnection();
-        try {
-            connection.setConnectTimeout(15000); connection.setReadTimeout(100000); connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod("POST"); connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type","application/json; charset=utf-8");
-            String token=config.token();
-            if(!token.isEmpty()) connection.setRequestProperty("Authorization","Bearer "+token);
-            try(OutputStream os=connection.getOutputStream()){os.write(request.toString().getBytes(StandardCharsets.UTF_8));}
-            int code=connection.getResponseCode();
-            if(code<200 || code>=300) throw new IOException(switch(code){
-                case 401,403 -> "密钥无效或无模型使用权限";
-                case 404 -> "接口地址或模型不存在";
-                case 429 -> "请求受限，请检查余额或稍后重试";
-                default -> "接口返回 HTTP "+code;
-            });
+        return app.van.timetable.ai.ChatReply.text(requestJson(config.endpoint(),config.token(),request,100000));
+    }
+    static JSONArray listModels(Keys.Connection config)throws Exception {
+        URL url=new URL(config.endpoint(),"../models");
+        JSONObject json=requestJson(url,config.token(),null,20000);
+        JSONArray rows=json.optJSONArray("data");
+        if(rows==null)throw new IOException("接口未返回兼容的模型列表，可手动填写模型 ID。");
+        Set<String> names=new TreeSet<>();
+        for(int n=0;n<rows.length();n++){
+            JSONObject item=rows.optJSONObject(n);
+            if(item!=null && item.opt("id") instanceof String name && !name.trim().isEmpty())names.add(name.trim());
+        }
+        if(names.isEmpty())throw new IOException("服务商未列出可用模型，可手动填写模型 ID。");
+        return new JSONArray(names);
+    }
+    static void probe(Keys.Connection config,boolean vision)throws Exception {
+        JSONObject prompt=msg("user","仅回复 OK。");
+        if(vision){
+            android.graphics.Bitmap tile=android.graphics.Bitmap.createBitmap(256,256,android.graphics.Bitmap.Config.ARGB_8888);
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try{tile.eraseColor(android.graphics.Color.BLUE);tile.compress(android.graphics.Bitmap.CompressFormat.PNG,100,bytes);}
+            finally{tile.recycle();}
+            String url="data:image/png;base64,"+android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+            prompt.put("content",new JSONArray().put(new JSONObject().put("type","text").put("text","请用一个词描述图片颜色。"))
+                    .put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",url))));
+        }
+        JSONObject request=new JSONObject().put("model",config.model()).put("messages",new JSONArray().put(prompt)).put("stream",false);
+        app.van.timetable.ai.ChatReply.text(requestJson(config.endpoint(),config.token(),request,30000));
+    }
+    private static JSONObject requestJson(URL url,String token,JSONObject body,int readTimeout)throws Exception {
+        HttpURLConnection http=(HttpURLConnection)url.openConnection();
+        try{
+            http.setConnectTimeout(15000);http.setReadTimeout(readTimeout);http.setInstanceFollowRedirects(false);
+            http.setRequestProperty("Accept","application/json");
+            if(!token.isEmpty())http.setRequestProperty("Authorization","Bearer "+token);
+            if(body!=null){
+                http.setRequestMethod("POST");http.setDoOutput(true);
+                http.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                try(OutputStream stream=http.getOutputStream()){stream.write(body.toString().getBytes(StandardCharsets.UTF_8));}
+            }
+            int code=http.getResponseCode();
+            if(code<200||code>=300){
+                String hint=switch(code){
+                    case 400,422 -> "服务商拒绝请求格式，请核对模型和输入类型";
+                    case 401 -> "密钥无效，请检查是否属于当前服务商及地域";
+                    case 402 -> "额度不足，请检查服务商账户余额";
+                    case 403 -> "当前密钥没有访问权限，请检查模型授权";
+                    case 404,405 -> body==null?"此接口未提供模型列表，可手动填写模型 ID":"接口或模型不存在，请核对地址和模型 ID";
+                    case 429 -> "请求受限，请检查配额或稍后重试";
+                    default -> code<400?"接口要求重定向，请填写最终地址":code>=500?"服务商暂时不可用，请稍后重试":"请求未被接受";
+                };
+                throw new IOException("接口 HTTP "+code+" · "+hint);
+            }
             StringBuilder response=new StringBuilder();
-            try(Reader reader=new InputStreamReader(connection.getInputStream(),StandardCharsets.UTF_8)){
-                char[] buffer=new char[4096]; int count;
-                while((count=reader.read(buffer))!=-1) {
-                    if(response.length()+count>1024*1024) throw new IOException("接口回复过长");
+            try(Reader reader=new InputStreamReader(http.getInputStream(),StandardCharsets.UTF_8)){
+                char[] buffer=new char[4096];int count;
+                while((count=reader.read(buffer))!=-1){
+                    if(response.length()+count>1024*1024)throw new IOException("接口回复过长");
                     response.append(buffer,0,count);
                 }
             }
-            return new JSONObject(response.toString()).getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content").trim();
-        } finally {connection.disconnect();}
+            return new JSONObject(response.toString());
+        }finally{http.disconnect();}
     }
     static void validateMetadata(JSONObject meta)throws JSONException {
         for(String key:new String[]{"tags","checks"}){

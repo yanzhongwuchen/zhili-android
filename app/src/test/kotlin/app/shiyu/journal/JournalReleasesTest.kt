@@ -1,0 +1,54 @@
+package app.shiyu.journal
+
+import java.io.IOException
+import org.junit.Assert.*
+import org.junit.Test
+
+class JournalReleasesTest {
+    private val repo = "https://github.com/yanzhongwuchen/zhili-android/releases"
+    private fun release(version: String) = """
+        {"tag_name":"v$version","html_url":"$repo/tag/v$version","assets":[{
+          "name":"zhili-$version.apk","size":1234,"digest":"sha256:${"ab".repeat(32)}",
+          "browser_download_url":"$repo/download/v$version/zhili-$version.apk"}]}
+    """.trimIndent()
+
+    @Test fun officialFailureFallsBackToMirror() {
+        val urls = mutableListOf<String>()
+        val found = JournalReleases.latest("1.1.3", "auto") { url ->
+            urls += url
+            if (urls.size == 1) throw IOException("timeout")
+            release("1.1.4")
+        }
+        assertTrue(urls.first().startsWith("https://api.github.com/"))
+        assertTrue(urls.last().startsWith("https://gh-proxy.com/"))
+        assertEquals("1.1.4", found.release.version)
+    }
+
+    @Test fun laggingMirrorChecksOfficialBeforeReportingCurrent() {
+        val found = JournalReleases.latest("1.1.3", "mirror") { url ->
+            release(if (url.startsWith("https://gh-proxy.com/")) "1.1.2" else "1.1.4")
+        }
+        assertEquals("1.1.4", found.release.version)
+        assertFalse(found.mirrorOnly)
+    }
+
+    @Test fun staleMirrorCannotConfirmLatestWhenOfficialUnavailable() {
+        val found = JournalReleases.latest("1.1.4", "mirror") { url ->
+            if (!url.startsWith("https://gh-proxy.com/")) throw IOException("offline")
+            release("1.1.3")
+        }
+        assertTrue(found.mirrorOnly)
+    }
+
+    @Test fun directOnlyRejectsInvalidAssetsAndPrereleases() {
+        val valid = release("1.1.4")
+        for (invalid in listOf(valid.replace("$repo/download", "https://example.org/download"),
+                valid.replace("sha256:", "wrong-"), valid.replace("\"tag_name\"", "\"prerelease\":true,\"tag_name\""))) {
+            var calls = 0
+            assertThrows(IOException::class.java) {
+                JournalReleases.latest("1.1.3", "github") { calls++; invalid }
+            }
+            assertEquals(1, calls)
+        }
+    }
+}

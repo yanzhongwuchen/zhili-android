@@ -10,12 +10,18 @@ import org.json.*;
 
 public class Shiyu extends app.van.timetable.VanApplication {
     JournalTimetable timetable; Ledger db; Keys keys,vision; Organizer org; volatile boolean busy;
+    JournalUpdates updates;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final Handler main=new Handler(Looper.getMainLooper());
     Runnable observer;
     private int alarmAccess=-1;
+    @Override public android.content.Intent textSetupIntent(){return new android.content.Intent(this,ModelSetup.class);}
     @Override public app.van.timetable.ai.ApiConfig readTextChannel() throws Exception {
-        return keys.active()?new app.van.timetable.ai.ApiConfig(Keys.endpoint(keys.base()).toExternalForm(),keys.model(),keys.token()):null;
+        synchronized(keys){
+            if(!keys.active())return null;
+            Keys.Connection channel=keys.connection();
+            return new app.van.timetable.ai.ApiConfig(channel.endpoint().toExternalForm(),channel.model(),channel.token());
+        }
     }
     @Override public void saveTextChannel(app.van.timetable.ai.ApiConfig profile) throws Exception {
         keys.save(profile.endpoint().toExternalForm(),profile.getModel(),profile.getKey(),true);
@@ -29,6 +35,7 @@ public class Shiyu extends app.van.timetable.VanApplication {
     }
     @Override public void onCreate() {
         super.onCreate(); db=new Ledger(this); keys=new Keys(this);vision=new Keys(this,"vision");org=new Organizer(this);
+        updates=new JournalUpdates(this);
         db.getWritableDatabase().execSQL("UPDATE msg SET state='上次整理被中断' WHERE state='pending'");
         Bells.channel(this); timetable=new JournalTimetable(this); timetable.start();
     }

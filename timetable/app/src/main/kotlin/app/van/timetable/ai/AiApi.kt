@@ -28,6 +28,25 @@ class ApiConfig(val address: String, val model: String, val key: String) {
     }
 }
 
+/** Read both common Chat Completions representations without exposing provider payloads. */
+object ChatReply {
+    @JvmStatic fun text(response: JSONObject): String {
+        val value = response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").opt("content")
+        val text = when (value) {
+            is String -> value
+            is JSONArray -> buildString {
+                for (index in 0 until value.length()) {
+                    val part = value.optJSONObject(index) ?: continue
+                    if (part.optString("type") == "text") append(part.opt("text") as? String ?: "")
+                }
+            }
+            else -> ""
+        }.trim()
+        if (text.isEmpty()) throw IOException("接口没有返回回复正文，请核对模型是否支持 Chat Completions。")
+        return text
+    }
+}
+
 internal enum class Task(val label: String) {
     Question("课表问答"), Notice("识别上课通知"), Move("一句话调课"), Study("复习计划"), Screenshot("截图待办")
 }
@@ -91,9 +110,8 @@ internal object AiApi {
                 }
                 bytes.toString("UTF-8")
             }
-            val content = JSONObject(response).getJSONArray("choices").getJSONObject(0)
-                .getJSONObject("message").get("content") as? String
-            require(!content.isNullOrBlank() && content.length <= 48000) { "模型未返回可显示的文本，或结果过长。" }
+            val content = ChatReply.text(JSONObject(response))
+            require(content.length <= 48000) { "模型回复过长，请缩短输入。" }
             return when (task) {
                 Task.Question -> content.trim()
                 Task.Notice -> draft(content)

@@ -42,14 +42,16 @@
 
 ## 安装与升级
 
-1. 前往 [**Releases**](https://github.com/yanzhongwuchen/zhili-android/releases/latest) 下载最新版 `zhili-1.1.1.apk`（同目录附带 `SHA256SUMS` 可供校验）。
+1. 前往 [**Releases**](https://github.com/yanzhongwuchen/zhili-android/releases/latest) 下载最新版 `zhili-1.1.4.apk`（同目录附带 `SHA256SUMS` 可供校验）。
 2. 系统要求：**Android 8.0 及以上**（支持 `arm64-v8a` / `armeabi-v7a` / `x86` / `x86_64`），对话与看板依赖系统组件 **Android System WebView**。
 3. 已有同签名的「智理」或「拾语」可直接覆盖安装，保留原有数据、配置与密钥。
+
+4. 从 1.1.4 起，可在「设置 → 检查更新」选择版本查询源和下载源。查询支持 GitHub 与 gh-proxy.com，下载还支持 ghfast.top。选择镜像优先时，下载失败或持续过慢会尝试备用源。安装前校验 APK 大小、SHA-256、包名、版本和签名。选择「仅 GitHub」可关闭对应的镜像访问。
 
 ## 快速上手
 
 1. **对话录入**：在「AI 对话」输入安排（例如 *"明天下午三点提醒我交实验报告"*），确认整理卡后点击「存入」即可归档并安排提醒。
-2. **配置模型（BYOK）**：前往「设置」填入兼容 OpenAI Chat Completions 接口的文本模型或视觉模型地址与 API Key；不配置也可使用本机基础规则。
+2. **配置模型（BYOK）**：点对话页顶部的模型标签，选择 DeepSeek、阿里云百炼（北京）、OpenAI 或自定义兼容接口，输入 API Key 后可获取模型列表，或手填模型 ID。测试并启用后，普通对话与课表问答共用文本模型，视觉模型可单独配置。
 3. **导入课表**：前往「设置 → 管理课表」新建或通过教务网页 / Excel / PDF / 图片导入课表，按需开启课前提醒与 AI 课表助手。
 
 ## 隐私与数据

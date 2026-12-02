@@ -68,16 +68,16 @@ function renderToday() {
  $('#view-today .page-subtitle span').textContent=`${date.getMonth()+1}月${date.getDate()}日 ${weekdays[(date.getDay()+6)%7]}`;
  $('#todayWeekMeta').hidden=!S.options.homeCourse;
  $('#todayWeekMeta').textContent=board&&!board.id?'':'· '+weekLabel(date,board?.semester);
- $('#overdueContainer').innerHTML=overdue.length?`<div class="overdue-card"><div class="overdue-head"><span>⚠️ 逾期未完成（已自动滚入今日）</span><span>${overdue.length} 项</span></div>${overdue.map(i=>`<div class="overdue-item">${entryButton(i,`<div class="overdue-item-title">${esc(i.title)}</div><div class="overdue-item-meta">原定 ${esc(timeLabel(i))} · ${esc(i.category)}</div>`,'bare')}<div class="overdue-actions">${btn('顺延','defer',i.id,'mini-pill-btn defer')}${btn('完成','toggle',i.id,'mini-pill-btn done')}</div></div>`).join('')}</div>`:'';
+ updateMarkup($('#overdueContainer'),overdue.length?`<div class="overdue-card"><div class="overdue-head"><span>⚠️ 逾期未完成（已自动滚入今日）</span><span>${overdue.length} 项</span></div>${overdue.map(i=>`<div class="overdue-item">${entryButton(i,`<div class="overdue-item-title">${esc(i.title)}</div><div class="overdue-item-meta">原定 ${esc(timeLabel(i))} · ${esc(i.category)}</div>`,'bare')}<div class="overdue-actions">${btn('顺延','defer',i.id,'mini-pill-btn defer')}${btn('完成','toggle',i.id,'mini-pill-btn done')}</div></div>`).join('')}</div>`:'');
  $('#todayCourseSection').hidden=!S.options.homeCourse;
  $('#todayCourseCount').textContent=courses.length;
  const nowTime=new Date();
- $('#todayCoursesStrip').innerHTML=courses.map(i=>entryButton(i,`<div class="course-badge">⏰ ${esc(courseBadge(i,nowTime))}</div><div class="course-name">${esc(i.title)}</div><div class="course-meta">${i.location?'<span>📍 '+esc(i.location)+'</span><span>·</span>':''}<span>${esc(i.clock||courseSlot(i))}</span></div>`,'course-mini-card '+accentClass(i))).join('')||empty('今天没有课');
+ updateMarkup($('#todayCoursesStrip'),courses.map(i=>entryButton(i,`<div class="course-badge">⏰ ${esc(courseBadge(i,nowTime))}</div><div class="course-name">${esc(i.title)}</div><div class="course-meta">${i.location?'<span>📍 '+esc(i.location)+'</span><span>·</span>':''}<span>${esc(i.clock||courseSlot(i))}</span></div>`,'course-mini-card '+accentClass(i))).join('')||empty('今天没有课'));
  $('#todayTodoCount').textContent=now.filter(i=>!i.done).length+' 待办';
- $('#todayTodoList').innerHTML=now.map(i=>`<div class="todo-row"><button class="checkbox ${i.done?'checked':''}" data-a="toggle" data-id="${i.id}" aria-label="${esc((i.done?'撤销完成：':'完成：')+i.title)}">✓</button><div class="todo-content">${entryButton(i,esc(i.title),'bare todo-title '+(i.done?'done':''))}<div class="todo-meta"><span>🕒 ${esc(timeLabel(i))}</span><span class="tag-pill">${esc(i.category)}</span>${sourcePill(i)}</div></div></div>`).join('')||empty('今天暂无待办与日程');
+ updateMarkup($('#todayTodoList'),now.map(i=>`<div class="todo-row"><button class="checkbox ${i.done?'checked':''}" data-a="toggle" data-id="${i.id}" aria-label="${esc((i.done?'撤销完成：':'完成：')+i.title)}">✓</button><div class="todo-content">${entryButton(i,esc(i.title),'bare todo-title '+(i.done?'done':''))}<div class="todo-meta"><span>🕒 ${esc(timeLabel(i))}</span><span class="tag-pill">${esc(i.category)}</span>${sourcePill(i)}</div></div></div>`).join('')||empty('今天暂无待办与日程'));
  $('#todayHabitSection').hidden=S.options.habits===false;
  $('#habitProgress').textContent=`${habits.filter(habitDone).length}/${habits.length}`;
- $('#todayHabitGrid').innerHTML=habits.map(i=>`<button class="habit-card ${habitDone(i)?'checked':''}" data-a="toggle" data-id="${i.id}" aria-label="${esc((habitDone(i)?'撤销完成：':'完成：')+i.title)}"><div><div class="habit-name">${esc(i.title)}</div><div class="habit-streak">🔥 连续 ${streak(i)} 天</div></div><span class="habit-ring">${habitDone(i)?'✓':''}</span></button>`).join('')||`<div class="card empty-habit">${empty('还没有习惯记录')}</div>`;
+ updateMarkup($('#todayHabitGrid'),habits.map(i=>`<button class="habit-card ${habitDone(i)?'checked':''}" data-a="toggle" data-id="${i.id}" aria-label="${esc((habitDone(i)?'撤销完成：':'完成：')+i.title)}"><div><div class="habit-name">${esc(i.title)}</div><div class="habit-streak">🔥 连续 ${streak(i)} 天</div></div><span class="habit-ring">${habitDone(i)?'✓':''}</span></button>`).join('')||`<div class="card empty-habit">${empty('还没有习惯记录')}</div>`);
 }
 
 let selectedWeekday=(day().getDay()+6)%7;
@@ -183,11 +183,12 @@ function showEarlier(){
  renderChat();
  if(anchor?.isConnected)main.scrollTop+=anchor.getBoundingClientRect().top-top;
 }
-function renderChat(){
- const stick=main.scrollHeight-main.scrollTop-main.clientHeight<70,top=main.scrollTop;
+function renderChat(pinToLatest=false){
+ const top=pinToLatest?0:main.scrollTop;
+ const stick=pinToLatest||main.scrollHeight-top-main.clientHeight<70;
  $('#personaSelect').value=Object.keys(personas).find(k=>personas[k]===(S.options.persona||'高效秘书'))||'custom';
- $('#activeModelLabel').textContent=S.text.active?'文本路由: '+S.text.model+' (BYOK)':'文本路由: 本机速记';
- $('#attachment').innerHTML=(S.file?btn('附件：'+S.file+' ×','unfile','','tool-chip'):'')+(replyTarget&&byId(replyTarget)?btn('回复：'+byId(replyTarget).title+' ×','unreply','','tool-chip'):'');
+ $('#activeModelLabel').textContent=S.text.active?'文本路由: '+S.text.model+' (BYOK)':'本机速记 · 接入模型';
+ updateMarkup($('#attachment'),(S.file?btn('附件：'+S.file+' ×','unfile','','tool-chip'):'')+(replyTarget&&byId(replyTarget)?btn('回复：'+byId(replyTarget).title+' ×','unreply','','tool-chip'):''));
  $('#attachment').hidden=!$('#attachment').childElementCount;
  $('[data-a=send]').disabled=S.busy;
  const visible=S.messages.slice(-chatLimit);
@@ -220,7 +221,13 @@ function renderChat(){
 let aiSearch=false, searchTurn=0;
 const archivePageSize=40;
 const moreArchive=$('#archiveMore');
-let archiveMatches=[], archiveShown=0, archiveFilterKey='';
+let archiveMatches=[], archiveShown=0, archiveFilterKey='', archiveItems=null;
+const lastMarkup=new WeakMap();
+function updateMarkup(node,html){
+ if(lastMarkup.get(node)===html)return;
+ node.innerHTML=html;
+ lastMarkup.set(node,html);
+}
 const archiveSearchText=new WeakMap();
 function searchableText(item){
  if(!archiveSearchText.has(item)){
@@ -240,26 +247,38 @@ function appendArchivePage(){
 }
 function renderArchiveResults(){
  const q=terms.trim().toLowerCase();
- const key=JSON.stringify([cat,type,tag,q,aiSearch]);
- const limit=key===archiveFilterKey?Math.max(archivePageSize,archiveShown):archivePageSize;
+ const key=JSON.stringify([cat,type,tag,q,aiSearch,todayKey()]);
+ if(archiveItems===S.items && key===archiveFilterKey)return;
+ archiveItems=S.items;
+ const sameFilter=key===archiveFilterKey, previous=archiveMatches, previousCount=archiveShown;
+ const limit=sameFilter?Math.max(archivePageSize,archiveShown):archivePageSize;
  archiveFilterKey=key;
  archiveMatches=S.items.filter(i=>(!cat||i.category===cat)&&(!type||i.kind===type)&&(!tag||(i.tags||[]).includes(tag))&&(!q||aiSearch||searchableText(i).includes(q)));
  archiveShown=Math.min(limit,archiveMatches.length);
- $('#results').innerHTML=archiveShown?archiveMatches.slice(0,archiveShown).map(archiveCard).join(''):box(empty(S.items.length?'没有符合条件的记录':'暂时没有归档记录'));
+ const visible=archiveMatches.slice(0,archiveShown), results=$('#results');
+ if(sameFilter && archiveShown>0 && previousCount===archiveShown && visible.every((item,n)=>item.id===previous[n].id)){
+   for(let n=0;n<visible.length;n++){
+     const item=visible[n], old=previous[n];
+     // Ledger increments the record version on edits and category changes.
+     if(item!==old && (item.version==null || item.version!==old.version)){
+       results.children[n].outerHTML=archiveCard(item);
+     }
+   }
+ }else{
+   results.innerHTML=visible.length?visible.map(archiveCard).join(''):box(empty(S.items.length?'没有符合条件的记录':'暂时没有归档记录'));
+ }
  moreArchive.hidden=archiveShown>=archiveMatches.length;
 }
-if('IntersectionObserver' in window){
- const observer=new IntersectionObserver(entries=>{
+let observingArchive=false;
+const archiveObserver='IntersectionObserver' in window?new IntersectionObserver(entries=>{
    if(tab==='archive'&&!moreArchive.hidden&&entries.some(entry=>entry.isIntersecting))appendArchivePage();
- },{root:$('#view-archive'),rootMargin:'320px 0px'});
- observer.observe(moreArchive);
-}
+ },{root:$('#view-archive'),rootMargin:'320px 0px'}):null;
 function renderArchive(){
  const input=$('#search');if(input.value!==terms)input.value=terms;
  input.placeholder=aiSearch?'输入问题，按回车问 AI…':'搜索标题、正文或标签...';
  $('#aiSearchToggle').classList.toggle('active',aiSearch);
  const extra=type||tag?' · '+[kinds[type],tag&&'#'+tag].filter(Boolean).join(' '):'';
- $('#categoryChips').innerHTML=[['','全部'],...categories().map(c=>[c,c])].map(([v,label])=>btn(label,'cat',v,'cat-chip'+(cat===v?' active':''))).join('')+btn('筛选'+extra,'filters','','cat-chip');
+ updateMarkup($('#categoryChips'),[['','全部'],...categories().map(c=>[c,c])].map(([v,label])=>btn(label,'cat',v,'cat-chip'+(cat===v?' active':''))).join('')+btn('筛选'+extra,'filters','','cat-chip'));
  const answer=$('#aiSearchAnswer');
  const pos=S.messages.findIndex(m=>m.id===searchTurn);
  const result=pos>=0&&S.messages[pos+1]?.role==='assistant'?S.messages[pos+1]:null;
@@ -267,15 +286,21 @@ function renderArchive(){
  if(!answer.hidden)answer.textContent=result?.body||(S.messages[pos].state==='pending'?'正在检索归档…':S.messages[pos].state);
  renderArchiveResults();
 }
-function draw(){
+function draw(pinChat=false){
  if(tab==='course'&&!S.options.homeCourse&&!S.options.navCourse)tab='today';
  const dark=S.options.theme==='dark'||(S.options.theme!=='light'&&S.systemDark);
  document.documentElement.dataset.theme=dark?'dark':'light';
  document.documentElement.dataset.motion=S.reduceMotion?'reduce':'normal';
  if(lastTheme!==dark){api('theme',{dark});lastTheme=dark;}
  for(const el of document.querySelectorAll('.view'))el.classList.toggle('active',el.id==='view-'+tab);
- if(tab==='settings')$('#settingsContainer').innerHTML=settings();
- else ({today:renderToday,chat:renderChat,archive:renderArchive,course:renderCalendar})[tab]();
+ if(tab==='settings')updateMarkup($('#settingsContainer'),settings());
+ else if(tab==='chat')renderChat(pinChat);
+ else ({today:renderToday,archive:renderArchive,course:renderCalendar})[tab]();
+ if(archiveObserver && observingArchive!==(tab==='archive')){
+   observingArchive=tab==='archive';
+   if(observingArchive)archiveObserver.observe(moreArchive);
+   else archiveObserver.disconnect();
+ }
  const nav=$('#bottomNav');
  const navMode=S.options.navCourse?'with-course':'standard';
  if(nav.dataset.mode!==navMode){
@@ -285,6 +310,7 @@ function draw(){
  for(const button of nav.children){
    const selected=button.dataset.id===tab;
    button.classList.toggle('active',selected);
-   button.setAttribute('aria-current',selected?'page':'false');
+   const current=selected?'page':'false';
+   if(button.getAttribute('aria-current')!==current)button.setAttribute('aria-current',current);
  }
 }

@@ -22,6 +22,8 @@ public class Home extends Activity {
     Shiyu app;
     private String exportBody="", pickedUri="",pickedName="",pickedType="";
     private boolean ready;
+    private final java.util.concurrent.ExecutorService profileWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> profileJob;
     private static final int PICK=4,EXPORT=5;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);app=(Shiyu)getApplication();
@@ -59,7 +61,7 @@ public class Home extends Activity {
     @Override public void onPause(){app.observer=null;super.onPause();}
     void back(){if(!ready){finish();return;}web.evaluateJavascript("goBack()",v->{if(!"true".equals(v))finish();});}
     @Override public void onBackPressed(){back();}
-    @Override public void onDestroy(){if(web!=null){web.removeJavascriptInterface("Device");web.destroy();}super.onDestroy();}
+    @Override public void onDestroy(){ready=false;profileWorker.shutdownNow();if(web!=null){web.removeJavascriptInterface("Device");web.destroy();}super.onDestroy();}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     final class Bridge {
         @JavascriptInterface public String call(String op,String raw){
@@ -69,9 +71,36 @@ public class Home extends Activity {
             runOnUiThread(task);try{return task.get();}catch(Exception e){return "{\"error\":\"页面已关闭\"}";}
         }
     }
+    private void checkProfile(Keys.Connection config,boolean list,boolean vision,int id){
+        JSONObject result=new JSONObject();
+        try{
+            if(list)result.put("models",Mind.listModels(config));
+            else{
+                Mind.probe(config,vision);
+                result.put("message",vision?"模型已接受测试图片并返回回复。":"模型已回复测试消息。");
+            }
+        }catch(Exception e){
+            String hint="连接失败，请检查网络和接口地址。";
+            if(e instanceof java.net.SocketTimeoutException)hint="连接超时，请检查网络或稍后重试。";
+            else if(e instanceof javax.net.ssl.SSLException)hint="HTTPS 验证失败，请检查证书和接口域名。";
+            else if(e instanceof java.net.UnknownHostException)hint="无法解析服务商域名，请检查地址和网络。";
+            else if(e instanceof JSONException)hint="返回格式不兼容，请核对接口地址。";
+            else if(e.getMessage()!=null && (e.getMessage().startsWith("接口")||e.getMessage().startsWith("服务商")))hint=e.getMessage();
+            try{result.put("error",hint);}catch(JSONException ignored){}
+        }
+        if(!Thread.currentThread().isInterrupted()){
+            String payload=JSONObject.quote(result.toString());
+            runOnUiThread(()->js("profileResult("+id+", JSON.parse("+payload+"))"));
+        }
+    }
     Object act(String op,JSONObject p)throws Exception{
         Organizer o=app.org;long id=p.optLong("id");
         switch(op){
+            case "updateState":return app.updates.snapshot();
+            case "updateSources":app.updates.select(p.getString("query"),p.getString("download"));return true;
+            case "checkUpdate":app.updates.check();return true;
+            case "downloadUpdate":app.updates.download();return true;
+            case "installUpdate":app.updates.install(this);return true;
             case "state":return o.snapshot().put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
                 .put("build",getPackageManager().getPackageInfo(getPackageName(),0).versionCode).put("file",pickedName).put("reduceMotion", !android.animation.ValueAnimator.areAnimatorsEnabled()).put("systemDark",
                 (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES);
@@ -98,23 +127,24 @@ public class Home extends Activity {
                 JSONObject opts=p.getJSONObject("options");boolean semester=!opts.optString("semester").equals(o.options().optString("semester"));o.options(opts);
                 if(semester)for(Ledger.Item i:app.db.list("kind='course' AND done=0")){o.recurring(i,System.currentTimeMillis());app.db.save(i);Bells.sync(this,i);}break;
             }
-            case "testProfile":{
-                Keys k=p.optString("role").equals("vision")?app.vision:app.keys;
-                String base=p.getString("base").trim(),model=p.getString("model").trim(),key=p.optString("key").trim();
-                if(model.isEmpty())throw new IllegalArgumentException("请填写模型名称");
-                if(key.isEmpty()&&!p.optBoolean("clearKey")&&Keys.endpoint(base).toExternalForm().equals(Keys.endpoint(k.base()).toExternalForm()))key=k.token();
-                Keys.Connection test=new Keys.Connection(Keys.endpoint(base),model,key);
-                app.worker.execute(()->{try{
-                    JSONObject request=new JSONObject().put("model",model).put("messages",new JSONArray().put(Mind.msg("user","仅回复 OK。"))).put("stream",false);
-                    if(Mind.complete(test,request).isEmpty())throw new IOException("接口未返回文本");
-                    app.main.post(()->toast("连接成功，模型已回复测试消息"));
-                }catch(Exception e){app.main.post(()->toast("连接测试失败："+e.getMessage()));}});return true;
-            }
-            case "profile":{
-                Keys k=p.optString("role").equals("vision")?app.vision:app.keys;
-                String base=p.getString("base").trim(),key=p.optString("key").trim();
-                if(key.isEmpty()&&!p.optBoolean("clearKey")&&Keys.endpoint(base).toExternalForm().equals(Keys.endpoint(k.base()).toExternalForm()))key=k.token();
-                k.save(base,p.getString("model").trim(),key,p.optBoolean("active"));break;
+            case "finishProfile":if(this instanceof ModelSetup)finish();return true;
+            case "listModels":case "testProfile":case "profile":{
+                boolean vision="vision".equals(p.getString("role"));
+                Keys channel=vision?app.vision:app.keys;
+                String base=p.getString("base").trim();
+                boolean list="listModels".equals(op);
+                synchronized(channel){
+                    Keys.Connection config=channel.preview(base,p.optString("model"),p.optString("key"),p.optBoolean("clearKey"));
+                    if(!list&&config.model().isEmpty())throw new IllegalArgumentException("请选择或填写模型 ID。");
+                    if("profile".equals(op)){
+                        channel.save(base,config.model(),config.token(),p.optBoolean("active"));
+                        break;
+                    }
+                    int requestId=p.getInt("requestId");
+                    if(profileJob!=null)profileJob.cancel(true);
+                    profileJob=profileWorker.submit(()->checkProfile(config,list,vision,requestId));
+                }
+                return true;
             }
             case "permission":
                 if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&& !getPreferences(0).getBoolean("asked",false)){

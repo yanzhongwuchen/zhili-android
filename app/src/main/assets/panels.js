@@ -17,8 +17,8 @@ function settings(){
    setting('🔥 习惯打卡模块','在今日看板中显示每日习惯与连续天数','switch','habits',o.habits!==false),
    setting('🗓️ 添加至手机系统日历','选择一条日程，打开系统日历保存','calendarItems','',null,'选择 ›')
  ])+group('AI 模型与 BYOK 路由（自填 API Key）',[
-   setting('文本对话 & 自动整理模型',S.text.model+' · '+(S.text.hasKey?'Key 已加密保存':'使用自己的 API Key'),'profile','text'),
-   setting('识图 & 截图/文档视觉模型',(S.vision.active?S.vision.model:'视觉模型')+' · 自动路由识图任务','profile','vision'),
+   setting('文本对话 & 自动整理模型',S.text.configured?S.text.model+' · '+(S.text.active?'已启用':'已停用'):'选择服务商并配置文本模型','profile','text'),
+   setting('识图 & 截图/文档视觉模型',S.vision.configured?S.vision.model+' · '+(S.vision.active?'已启用':'已停用'):'配置支持图片输入的模型','profile','vision'),
    setting('整理卡片触发方式','控制 AI 何时弹出半自动确认卡片','reviewMode','',null,o.reviewMode==='batch'?'批量整理 ›':'实时卡片 + 批量整理 ›')
  ])+group('AI 人设与提醒策略',[
    setting('默认 AI 人设与 Prompt',(o.persona||'高效秘书')+' · 支持自定义语气','persona','',null,'编辑 ›'),
@@ -35,11 +35,46 @@ function settings(){
    setting('⬇ 导出归档（CSV 表格）','可用 Excel / Numbers 直接打开统计','export','csv',null,'导出 ›'),
    setting('自定义分类','新增、排序或修改分类颜色','categories','',null,'管理 ›')
  ])+group('关于与版本更新',[
-   `<button class="settings-item bare about-row" data-a="about"><img src="brand.png" alt=""><span class="setting-copy"><b>关于智理 AI</b><span class="settings-sub">当前版本 v${esc(S.version)}（Build ${esc(S.build)}）</span></span><span class="settings-val">详情 ›</span></button>`
+   `<button class="settings-item bare about-row" data-a="about"><img src="brand.png" alt=""><span class="setting-copy"><b>关于智理 AI</b><span class="settings-sub">当前版本 v${esc(S.version)}（Build ${esc(S.build)}）</span></span><span class="settings-val">详情 ›</span></button>`,
+   setting('检查更新','查看正式版，选择 GitHub 或镜像源','updates','',null,'打开 ›')
  ]);
+}
+function updatePanel(){
+ const initial=api('updateState');
+ const queryChoices={auto:'GitHub 优先，镜像备用',mirror:'镜像优先，GitHub 备用',github:'仅 GitHub'};
+ const downloadChoices={'gh-proxy.com':'gh-proxy.com 优先','ghfast.top':'ghfast.top 优先',GitHub:'仅 GitHub'};
+ modal('检查更新',field('版本查询源',select('query',queryChoices,initial.query))
+   +field('安装包下载源',select('download',downloadChoices,initial.download))
+   +'<p class="hint" role="status" id="updateMessage"></p><p id="releaseNotes" style="white-space:pre-wrap" hidden></p>',
+   '<button type="button" class="secondary" id="checkUpdate">检查更新</button>'
+   +'<button type="button" class="primary-btn" id="applyUpdate" hidden></button>');
+ const form=$('#sheetForm'),message=$('#updateMessage'),notes=$('#releaseNotes');
+ const check=$('#checkUpdate'),apply=$('#applyUpdate');
+ let timer,phase;
+ function render(){
+   clearTimeout(timer);
+   if(!sheet.open||!message.isConnected)return;
+   const s=api('updateState');phase=s.phase;
+   const working=phase==='checking'||phase==='downloading';
+   form.elements.query.disabled=working;form.elements.download.disabled=working;
+   check.disabled=working;apply.hidden=phase!=='available'&&phase!=='ready';
+   apply.textContent=phase==='ready'?'安装更新':'下载更新';
+   const text=s.message||('当前版本 '+S.version+'。点「检查更新」查询最新正式版。');
+   if(message.textContent!==text)message.textContent=text;
+   if(notes.textContent!==s.notes)notes.textContent=s.notes;
+   notes.hidden=!s.notes;
+   if(working)timer=setTimeout(render,500);
+ }
+ form.elements.query.onchange=form.elements.download.onchange=()=>{
+   api('updateSources',{query:form.elements.query.value,download:form.elements.download.value});render();
+ };
+ check.onclick=()=>{api('checkUpdate');render();};
+ apply.onclick=()=>{try{api(phase==='ready'?'installUpdate':'downloadUpdate');render();}catch(e){notify(e.message);}};
+ render();
 }
 function viewAction(act,id){
  switch(act){
+ case 'updates':updatePanel();break;
  case 'quickTheme':prefs({theme:lastTheme?'light':'dark'});break;
  case 'day':selectedWeekday=Number(id);renderCalendar();break;
  case 'collision':modal('同节次课程',id.split(',').map(n=>{const i=byId(n);return setting(i.title,courseSlot(i),'detail',i.id,null,'查看 ›')}).join(''));break;

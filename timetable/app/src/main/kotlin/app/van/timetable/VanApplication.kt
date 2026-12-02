@@ -10,6 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 abstract class VanApplication : Application() {
+    abstract fun textSetupIntent(): android.content.Intent
     @Throws(Exception::class) abstract fun readTextChannel(): app.van.timetable.ai.ApiConfig?
     @Throws(Exception::class) abstract fun saveTextChannel(config: app.van.timetable.ai.ApiConfig)
     @Throws(Exception::class) abstract fun clearTextChannel()

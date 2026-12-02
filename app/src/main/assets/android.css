@@ -169,3 +169,56 @@ button.extract-title { display: block; }
   animation: none !important;
   transition: none !important;
 }
+
+/* The first batch keeps its natural size. Later cards can skip offscreen layout
+   and remember their measured heights when they move out of the viewport. */
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 110px) {
+  #results > .archive-card:nth-child(n+41) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 110px;
+  }
+}
+
+/* The native dialog releases focus and hit testing as soon as close() runs.
+   Supporting WebViews can continue painting its short exit in the top layer. */
+@supports (transition-behavior: allow-discrete) and (overlay: auto) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion="reduce"]) dialog.sheet {
+      animation: none;
+      opacity: 0;
+      transform: translateY(18px);
+      transition: transform 150ms cubic-bezier(.2,.75,.25,1), opacity 120ms ease-out,
+                  display 150ms allow-discrete, overlay 150ms allow-discrete;
+    }
+    :root:not([data-motion="reduce"]) dialog.sheet[open] {
+      opacity: 1;
+      transform: none;
+    }
+    :root:not([data-motion="reduce"]) dialog.sheet::backdrop {
+      animation: none;
+      opacity: 0;
+      transition: opacity 150ms ease-out, display 150ms allow-discrete, overlay 150ms allow-discrete;
+    }
+    :root:not([data-motion="reduce"]) dialog.sheet[open]::backdrop {
+      animation: none;
+      opacity: 1;
+    }
+    @starting-style {
+      :root:not([data-motion="reduce"]) dialog.sheet[open] { opacity: 0; transform: translateY(18px); }
+      :root:not([data-motion="reduce"]) dialog.sheet[open]::backdrop { opacity: 0; }
+    }
+    dialog.sheet:not([open]), dialog.sheet:not([open])::backdrop { pointer-events: none; }
+  }
+}
+
+/* Keep the layout of visited lists between taps; hidden pages cannot receive
+   pointer or keyboard input and are omitted from the accessibility tree. */
+.view[data-arrive]:not(.chat-view):not(.active) {
+  display: block;
+  visibility: hidden;
+}
+
+.chat-view[data-arrive]:not(.active) {
+  display: flex;
+  visibility: hidden;
+}

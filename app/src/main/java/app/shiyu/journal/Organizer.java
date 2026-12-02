@@ -38,7 +38,7 @@ final class Organizer {
         }return out;
     }
     static JSONObject profile(Keys k)throws Exception{
-        return new JSONObject().put("base",k.base()).put("model",k.model()).put("active",k.active()).put("hasKey",k.hasKey());
+        return new JSONObject().put("base",k.base()).put("model",k.model()).put("active",k.active()).put("hasKey",k.hasKey()).put("configured",k.configured());
     }
     JSONObject snapshot()throws Exception {
         JSONArray items=new JSONArray();for(Ledger.Item i:db.list("1")) items.put(json(i));

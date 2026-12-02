@@ -30,7 +30,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -69,13 +70,16 @@ internal class AssistantModel(app: Application) : AndroidViewModel(app) {
     var configReady by mutableStateOf(false)
         private set
 
-    init {
+    init { reloadConfig() }
+
+    fun reloadConfig(done: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             config = withContext(Dispatchers.IO) { runCatching { host.readTextChannel() } }.getOrElse {
                 error = "原配置无法解密，请重新填写。"
                 null
             }
             configReady = true
+            done(config != null)
         }
     }
     var task by mutableStateOf(Task.Question)
@@ -99,19 +103,7 @@ internal class AssistantModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
         private set
 
-    fun configure(value: ApiConfig): Boolean = try {
-        value.endpoint()
-        host.saveTextChannel(value)
-        config = value
-        error = ""
-        true
-    } catch (e: IllegalArgumentException) {
-        error = e.message.orEmpty()
-        false
-    } catch (_: Exception) {
-        error = "无法加密保存配置，请重试。"
-        false
-    }
+    fun setupIntent(): Intent = host.textSetupIntent()
 
     fun clearConfig() {
         try { host.clearTextChannel() } catch (e:Exception) { error="未能清除文本模型配置"; return }
@@ -166,6 +158,9 @@ private fun AssistantPage(vm: AssistantModel, agenda: String, upgraded: Boolean,
         return
     }
     var settings by rememberSaveable { mutableStateOf(vm.config == null) }
+    val setup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vm.reloadConfig { enabled -> settings = !enabled }
+    }
     var showAgenda by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val noticeDrafts = key(vm.screenshotResult) { androidx.compose.runtime.saveable.rememberSaveableStateHolder() }
@@ -175,7 +170,12 @@ private fun AssistantPage(vm: AssistantModel, agenda: String, upgraded: Boolean,
         TextButton(onClick = close) { Text("返回课表") }
         Text(if (settings) "API 配置" else "AI 课表助手", style = MaterialTheme.typography.headlineMedium)
         if (settings) {
-            ConfigEditor(vm) { settings = false }
+            Text("课表问答与智理对话共用文本模型。")
+            Button(onClick = { setup.launch(vm.setupIntent()) }) { Text("配置文本模型") }
+            if (vm.config != null) {
+                TextButton(onClick = { settings = false }) { Text("返回问课") }
+                TextButton(onClick = { vm.clearConfig() }) { Text("清除共用文本模型配置") }
+            }
         } else {
             val config = vm.config ?: return@Column
             Text(remember(config) { "${config.model} · ${config.endpoint().host}" }, style = MaterialTheme.typography.bodyMedium)
@@ -264,25 +264,3 @@ private fun AssistantPage(vm: AssistantModel, agenda: String, upgraded: Boolean,
     }
 }
 
-@Composable
-private fun ConfigEditor(vm: AssistantModel, done: () -> Unit) {
-    val saved = vm.config
-    var address by remember(saved) { mutableStateOf(saved?.address.orEmpty()) }
-    var model by remember(saved) { mutableStateOf(saved?.model.orEmpty()) }
-    // Keep an unsaved key out of the Activity saved-state bundle.
-    var apiKey by remember(saved) { mutableStateOf(saved?.key.orEmpty()) }
-    Text("此处与智理对话共用文本模型。使用兼容 OpenAI Chat Completions 的服务。密钥加密保存在此设备，费用按服务商规则计算。")
-    OutlinedTextField(address, {
-        if (address != it && saved != null && apiKey == saved.key) apiKey = ""
-        address = it
-    }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("HTTPS API 地址") },
-        placeholder = { Text("https://api.example.com/v1") })
-    OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("模型名") })
-    OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text("API Key（无鉴权服务可留空）") }, visualTransformation = PasswordVisualTransformation())
-    Button(onClick = { if (vm.configure(ApiConfig(address.trim(), model.trim(), apiKey.trim()))) done() }) { Text("保存配置") }
-    if (saved != null) {
-        TextButton(onClick = done) { Text("取消修改") }
-        TextButton(onClick = { vm.clearConfig() }) { Text("清除智理共用文本模型配置") }
-    }
-}
