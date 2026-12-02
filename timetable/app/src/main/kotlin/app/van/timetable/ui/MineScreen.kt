@@ -56,9 +56,8 @@ fun Mine(state: VanState, nav: (String) -> Unit) {
             title = "外观与提醒",
             rows =
                 listOf(
-                    SettingRow("appearance", "外观设置", "主题、卡片、字体与动效"),
+                    SettingRow("appearance", "课表显示", "主题、字号与整周适配"),
                     SettingRow("notifications", "课程提醒", "上课提醒与推送"),
-                    SettingRow("widgets", "桌面小部件", "添加课表小部件"),
                 ),
             onOpen = nav,
         )

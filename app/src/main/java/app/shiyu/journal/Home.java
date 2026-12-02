@@ -51,6 +51,20 @@ public class Home extends Activity {
     void js(String s){if(ready)web.evaluateJavascript(s,null);}
     void refresh(){js("refresh()");}
     void route(){Intent i=getIntent();if(!ready||i==null)return;
+        String widgetRoute=i.getStringExtra("widgetRoute");
+        if(widgetRoute!=null){
+            setIntent(new Intent());
+            switch(widgetRoute){
+                case "chat":js("closeSheet();openTarget(0,true)");break;
+                case "item":js("openTarget("+i.getLongExtra("item",0)+",false)");break;
+                case "manual":js("action('manual')");break;
+                case "paste":js("action('paste')");break;
+                case "course":app.timetable.launch(this,new JSONObject());break;
+                case "archive":js("closeSheet();nav('archive')");break;
+                case "today":js("closeSheet();nav('today')");break;
+            }
+            return;
+        }
         if(i.getBooleanExtra("review",false)){js("reviewPanel()");setIntent(new Intent());return;}
         long id=i.getLongExtra("item",0);
         if(id==0&&i.getData()!=null)try{id=Long.parseLong(i.getData().getLastPathSegment());}catch(Exception ignored){}
@@ -96,6 +110,17 @@ public class Home extends Activity {
     Object act(String op,JSONObject p)throws Exception{
         Organizer o=app.org;long id=p.optLong("id");
         switch(op){
+            case "widgetList":return widgetList();
+            case "pinWidget":{
+                android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(this);
+                if(!m.isRequestPinAppWidgetSupported())return "请长按桌面空白处，打开「小组件」，在智理中选择。";
+                String name=p.getString("provider");
+                for(var info:m.getInstalledProvidersForPackage(getPackageName(),android.os.Process.myUserHandle())){
+                    if(info.provider.getClassName().equals(name) && m.requestPinAppWidget(info.provider,null,null))
+                        return "请在桌面弹窗中确认添加。";
+                }
+                return "桌面未接受添加请求，可长按桌面空白处手动添加。";
+            }
             case "updateState":return app.updates.snapshot();
             case "updateSources":app.updates.select(p.getString("query"),p.getString("download"));return true;
             case "checkUpdate":app.updates.check();return true;
@@ -188,6 +213,17 @@ public class Home extends Activity {
         }
         if(op.equals("accept")||op.equals("edit")||op.equals("toggle")||op.equals("remove"))app.timetable.changed();
         BoardWidget.refresh(this);return true;
+    }
+    private JSONArray widgetList() throws JSONException {
+        JSONArray list=new JSONArray();
+        var widgets=android.appwidget.AppWidgetManager.getInstance(this)
+                .getInstalledProvidersForPackage(getPackageName(),android.os.Process.myUserHandle());
+        for(var info:widgets){
+            CharSequence description=Build.VERSION.SDK_INT>=31?info.loadDescription(this):null;
+            list.put(new JSONObject().put("provider",info.provider.getClassName()).put("name",info.loadLabel(getPackageManager()))
+                    .put("description",description==null?"":description.toString()));
+        }
+        return list;
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result){super.onRequestPermissionsResult(request,permissions,result);app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
     @Override protected void onActivityResult(int req,int result,Intent data){

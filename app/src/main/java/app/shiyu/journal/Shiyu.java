@@ -57,7 +57,7 @@ public class Shiyu extends app.van.timetable.VanApplication {
                 Mind.Result result=(remote||visual)?Mind.ask(visual?vision:keys,db,prompt,turn,org.options().optString("prompt","高效秘书"),pictures,organize):Pocket.capture(prompt,turn,db);
                 main.post(()->apply(turn,result));
             } catch(Exception e) {
-                String problem=e instanceof SocketTimeoutException?"接口响应超时":e instanceof org.json.JSONException || e instanceof java.time.DateTimeException?"模型未返回可用的整理结果":e instanceof java.io.IOException && e.getMessage()!=null && e.getMessage().matches(".*(接口|密钥|权限|请求受限).*")?e.getMessage():"无法连接模型，请检查网络与接口设置";
+                String problem=e instanceof SocketTimeoutException?"接口响应超时":e instanceof java.io.IOException && e.getMessage()!=null && e.getMessage().matches(".*(接口|密钥|权限|请求受限).*")?e.getMessage():"无法连接模型，请检查网络与接口设置";
                 if(e instanceof IllegalArgumentException && e.getMessage()!=null)problem=e.getMessage();
                 String message=problem;main.post(()->fail(turn,message));
             }

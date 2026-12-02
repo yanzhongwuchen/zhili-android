@@ -166,20 +166,14 @@ internal fun VanNavHost(env: VanNavHostEnv) {
         is VanRoute.Adjust ->
             active?.let { s -> SingleAdjustment(s, route.sessionId, route.date, vm, back) }
                 ?: Missing(nav)
-        VanRoute.Appearance -> Appearance(state.preferences, vm, nav)
-        VanRoute.AppearanceTheme -> AppearanceThemePage(state.preferences, vm)
-        VanRoute.AppearanceCard -> AppearanceCardPage(state.preferences, vm)
-        VanRoute.AppearanceFont -> AppearanceFontPage(state.preferences, vm)
-        VanRoute.AppearanceMotion -> AppearanceMotionPage(state.preferences, vm, state.active)
+        VanRoute.Appearance -> TimetableDisplay(state.preferences, vm)
         VanRoute.Notifications -> NotificationSettings(state.preferences, vm)
-        VanRoute.Band -> NotificationSettings(state.preferences, vm)
         is VanRoute.AiAssistant -> AiAssistantScreen(active, state.preferences, vm, route.notice) { source ->
             vm.documentDrafts.clear()
             vm.documentSource.value = source
             nav("document")
         }
 
-        VanRoute.Widgets -> WidgetGallery(state, vm)
         VanRoute.Backup ->
             BackupScreen(
                 active = active,
@@ -192,9 +186,7 @@ internal fun VanNavHost(env: VanNavHostEnv) {
             state.schedules
                 .firstOrNull { it.id == route.scheduleId }
                 ?.let { ShareScreen(it, vm) } ?: Missing(nav)
-        VanRoute.About -> About(nav)
-        VanRoute.Version -> About(nav)
-        VanRoute.Changelog -> ChangelogScreen()
+        VanRoute.About -> About()
         is VanRoute.Unknown -> Missing(nav)
     }
 }

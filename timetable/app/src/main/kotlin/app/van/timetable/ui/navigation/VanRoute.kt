@@ -73,32 +73,6 @@ sealed interface VanRoute {
         override val title = "作息管理"
     }
 
-    /**
-     * 「外观设置」的四个三级页。
-     *
-     * 外观设置原来是一整页 6 个面板、十多个滑杆与开关，要滚很久才找得到一项；
-     * 现在二级页只留一张预览卡和四行入口，细节收进这四页。
-     */
-    data object AppearanceTheme : VanRoute {
-        override val key = "appearanceTheme"
-        override val title = "主题与壁纸"
-    }
-
-    data object AppearanceCard : VanRoute {
-        override val key = "appearanceCard"
-        override val title = "材质与卡片"
-    }
-
-    data object AppearanceFont : VanRoute {
-        override val key = "appearanceFont"
-        override val title = "字体与网格"
-    }
-
-    data object AppearanceMotion : VanRoute {
-        override val key = "appearanceMotion"
-        override val title = "视图与动效"
-    }
-
     data object Days : VanRoute {
         override val key = "days"
         override val title = "调课管理"
@@ -116,22 +90,12 @@ sealed interface VanRoute {
 
     data object Notifications : VanRoute {
         override val key = "notifications"
-        override val title = "提醒与手环"
+        override val title = "课程提醒"
     }
 
     data class AiAssistant(val notice: Boolean = false) : VanRoute {
         override val key = if (notice) "aiNotice" else "ai"
         override val title = "AI 课表助手"
-    }
-
-    data object Band : VanRoute {
-        override val key = "band"
-        override val title = "手环课表"
-    }
-
-    data object Widgets : VanRoute {
-        override val key = "widgets"
-        override val title = "桌面小组件"
     }
 
     data object Backup : VanRoute {
@@ -142,16 +106,6 @@ sealed interface VanRoute {
     data object About : VanRoute {
         override val key = "about"
         override val title = "帮助与关于"
-    }
-
-    data object Version : VanRoute {
-        override val key = "version"
-        override val title = "关于版本"
-    }
-
-    data object Changelog : VanRoute {
-        override val key = "changelog"
-        override val title = "历史版本更新"
     }
 
     /** 指定课表的学期设置。 */
@@ -236,22 +190,17 @@ fun vanRouteOf(raw: String): VanRoute {
         "newSchedule" -> VanRoute.NewSchedule
         "semester" -> VanRoute.Semester
         "routines" -> VanRoute.Routines
-        "appearanceTheme" -> VanRoute.AppearanceTheme
-        "appearanceCard" -> VanRoute.AppearanceCard
-        "appearanceFont" -> VanRoute.AppearanceFont
-        "appearanceMotion" -> VanRoute.AppearanceMotion
         "days" -> VanRoute.Days
         "holidays" -> VanRoute.Holidays
-        "appearance" -> VanRoute.Appearance
+        "appearance", "appearanceTheme", "appearanceCard", "appearanceFont", "appearanceMotion" -> VanRoute.Appearance
         "notifications" -> VanRoute.Notifications
-        "band" -> VanRoute.Band
+        "band" -> VanRoute.Notifications
         "ai" -> VanRoute.AiAssistant()
         "aiNotice" -> VanRoute.AiAssistant(notice = true)
-        "widgets" -> VanRoute.Widgets
+        "widgets" -> VanRoute.Home
         "backup" -> VanRoute.Backup
         "about" -> VanRoute.About
-        "version" -> VanRoute.Version
-        "changelog" -> VanRoute.Changelog
+        "version", "changelog" -> VanRoute.About
         "schedule" -> parts.getOrNull(1)?.let(VanRoute::ScheduleSettings) ?: VanRoute.Unknown(raw)
         "share" -> parts.getOrNull(1)?.let(VanRoute::Share) ?: VanRoute.Unknown(raw)
         "detail" ->

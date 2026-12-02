@@ -59,6 +59,18 @@ public class Bells extends BroadcastReceiver {
         for(Ledger.Item i:((Shiyu)c.getApplicationContext()).db.list("done=0 AND due>0 AND notified=0"))if(!ownedCourse(c,i))schedule(c,i);
     }
     public void onReceive(Context c,Intent intent){
+        if ("widgetHabit".equals(intent.getAction()) && intent.getData() != null) {
+            Shiyu app = (Shiyu)c.getApplicationContext();
+            long id = Long.parseLong(intent.getData().getLastPathSegment());
+            Ledger.Item item = app.db.get(id);
+            if (item != null && !item.done && "habit".equals(item.kind) && !app.org.checkedToday(item)
+                    && java.time.LocalDate.now().toString().equals(intent.getStringExtra("day"))) {
+                try { app.org.toggle(id); clear(c,id); app.changed(); }
+                catch (Exception e) { android.util.Log.e("Zhili","桌面打卡失败",e); }
+            }
+            BoardWidget.refresh(c);
+            return;
+        }
         if("review".equals(intent.getAction())){
             Shiyu app=(Shiyu)c.getApplicationContext();
             if(app.org.options().optBoolean("review")&&permitted(c)&&!quiet(app.org.options())){

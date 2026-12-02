@@ -1,37 +1,198 @@
 package app.shiyu.journal;
 
 import android.app.PendingIntent;
-import android.appwidget.*;
-import android.content.*;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.database.DatabaseUtils;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.SizeF;
+import android.view.View;
 import android.widget.RemoteViews;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class BoardWidget extends AppWidgetProvider {
-    static void refresh(Context c){
-        AppWidgetManager manager=AppWidgetManager.getInstance(c);
-        int[] ids=manager.getAppWidgetIds(new ComponentName(c,BoardWidget.class));
-        if(ids.length>0)new BoardWidget().onUpdate(c,manager,ids);
+    public static final class Tasks extends BoardWidget {}
+    public static final class Habits extends BoardWidget {}
+    public static final class Quick extends BoardWidget {}
+
+    enum Kind {
+        TODAY("今日提醒", "今天没有待处理的提醒", BoardWidget.class),
+        TASKS("待办清单", "待办已经清空", Tasks.class),
+        HABITS("习惯打卡", "今天没有打卡安排", Habits.class),
+        QUICK("快捷记录", "", Quick.class);
+
+        final String title, empty;
+        final Class<? extends BoardWidget> provider;
+        Kind(String title, String empty, Class<? extends BoardWidget> provider) {
+            this.title = title; this.empty = empty; this.provider = provider;
+        }
     }
-    @Override public void onUpdate(Context c,AppWidgetManager manager,int[] ids){
-        Shiyu app=(Shiyu)c.getApplicationContext(); Ledger db=app.db;
-        java.util.List<JournalTimetable.WidgetLine> lines=new java.util.ArrayList<>();
-        StringBuilder body=new StringBuilder();ZoneId zone=ZoneId.systemDefault();
-        long end=LocalDate.now().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
-        for(Ledger.Item i:db.list("done=0 AND due>0 AND due<?",""+end)){
-            if(!i.kind.equals("course")||app.timetable==null||!app.timetable.ownsAlarm(i.id))
-                lines.add(new JournalTimetable.WidgetLine(i.due,i.title));
+
+    private record Line(long due, String label, String title, String route, long id) {}
+    private static final int MAX_ROWS = 6;
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M/d");
+    private static final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean queued = new AtomicBoolean();
+
+    static void refresh(Context context) {
+        if (!queued.compareAndSet(false, true)) return;
+        Context c = context.getApplicationContext();
+        worker.execute(() -> {
+            queued.set(false);
+            AppWidgetManager m = AppWidgetManager.getInstance(c);
+            for (Kind kind : Kind.values())
+                update(c, m, kind, m.getAppWidgetIds(new ComponentName(c, kind.provider)));
+        });
+    }
+
+    @Override public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
+        Kind kind = Arrays.stream(Kind.values()).filter(k -> k.provider == getClass()).findFirst().orElse(Kind.TODAY);
+        PendingResult result = goAsync();
+        worker.execute(() -> {
+            try { update(c.getApplicationContext(), manager, kind, ids); }
+            finally { if (result != null) result.finish(); }
+        });
+    }
+
+    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) {
+        onUpdate(c, m, new int[]{id});
+    }
+
+    private static void update(Context c, AppWidgetManager m, Kind kind, int[] ids) {
+        if (ids.length == 0) return;
+        Content content = new Content((Shiyu)c, kind);
+        for (int id : ids) m.updateAppWidget(id, sized(c, content, m.getAppWidgetOptions(id)));
+    }
+
+    private static final class Content {
+        final Kind kind;
+        final List<Line> rows = new ArrayList<>();
+        final LocalDate today = LocalDate.now();
+        String badge;
+        Content(Shiyu app, Kind kind) {
+            this.kind = kind;
+            switch (kind) {
+                case TODAY -> reminders(app);
+                case TASKS -> tasks(app);
+                case HABITS -> habits(app);
+                case QUICK -> {
+                    badge = "AI";
+                    rows.add(new Line(0, "对话", "跟智理说", "chat", 0));
+                    rows.add(new Line(0, "新建", "手动记一条", "manual", 0));
+                    rows.add(new Line(0, "粘贴", "整理聊天记录", "paste", 0));
+                }
+            }
         }
-        if(app.timetable!=null)lines.addAll(app.timetable.widgetLines(System.currentTimeMillis(),end));
-        lines.sort(java.util.Comparator.comparingLong(JournalTimetable.WidgetLine::getDue));
-        int count=lines.size();
-        for(JournalTimetable.WidgetLine line:lines.subList(0,Math.min(count,3)))
-            body.append(Mind.clock(line.getDue()),11,16).append("   ").append(line.getTitle()).append("\n");
-        for(int id:ids){
-            RemoteViews w=new RemoteViews(c.getPackageName(),R.layout.board);
-            w.setTextViewText(R.id.widget_title,"今日提醒  ·  "+count);w.setTextViewText(R.id.widget_items,count==0?"今天没有待处理的提醒":body.toString().trim());
-            w.setOnClickPendingIntent(R.id.widget_root,PendingIntent.getActivity(c,70,new Intent(c,Home.class),PendingIntent.FLAG_IMMUTABLE));
-            w.setOnClickPendingIntent(R.id.widget_chat,PendingIntent.getActivity(c,71,new Intent(c,Home.class).putExtra("chat",true),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
-            manager.updateAppWidget(id,w);
+        String time(long millis) {
+            if (millis == 0) return "待办";
+            ZonedDateTime t = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault());
+            if (t.toLocalDate().equals(today)) return t.format(TIME);
+            return (t.toLocalDate().isBefore(today) ? "逾期 " : "") + t.format(DATE);
         }
+        void reminders(Shiyu app) {
+            long end = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            int count = 0;
+            try (Cursor cursor = app.db.getReadableDatabase().rawQuery(
+                    "SELECT id,title,due,kind FROM item WHERE done=0 AND due>0 AND due<? ORDER BY due,id",
+                    new String[]{Long.toString(end)})) {
+                while (cursor.moveToNext()) {
+                    long id = cursor.getLong(0), due = cursor.getLong(2);
+                    if ("course".equals(cursor.getString(3)) && app.timetable.ownsAlarm(id)) continue;
+                    if (count++ < MAX_ROWS) rows.add(new Line(due, time(due), cursor.getString(1), "item", id));
+                }
+            }
+            for (JournalTimetable.WidgetLine line : app.timetable.widgetLines(System.currentTimeMillis(), end)) {
+                long due = line.getDue();
+                rows.add(new Line(due, time(due), line.getTitle(), "course", 0));
+                count++;
+            }
+            rows.sort(Comparator.comparingLong(Line::due));
+            badge = count + " 项";
+        }
+        void tasks(Shiyu app) {
+            String where = "done=0 AND kind IN ('task','checklist')";
+            badge = DatabaseUtils.longForQuery(app.db.getReadableDatabase(),
+                    "SELECT count(*) FROM item WHERE " + where, null) + " 项";
+            try (Cursor cursor = app.db.getReadableDatabase().rawQuery(
+                    "SELECT id,title,due FROM item WHERE " + where + " ORDER BY due=0,due,id DESC LIMIT " + MAX_ROWS, null)) {
+                while (cursor.moveToNext()) rows.add(new Line(cursor.getLong(2), time(cursor.getLong(2)),
+                        cursor.getString(1), "item", cursor.getLong(0)));
+            }
+        }
+        void habits(Shiyu app) {
+            int done = 0;
+            for (Ledger.Item i : app.db.list("kind='habit' AND done=0")) {
+                if (today.getDayOfWeek().getValue() > 5 && "weekdays".equals(Organizer.object(i.metadata).optString("frequency"))) continue;
+                boolean checked = app.org.checkedToday(i);
+                if (checked) done++;
+                rows.add(new Line(checked ? 1 : 0, checked ? "已打卡" : "打卡", i.title, checked ? "item" : "check", i.id));
+            }
+            rows.sort(Comparator.comparingLong(Line::due));
+            badge = done + "/" + rows.size();
+        }
+    }
+
+    private static RemoteViews sized(Context c, Content content, Bundle options) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            ArrayList<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            if (sizes != null && !sizes.isEmpty() && sizes.size() <= 16) {
+                Map<SizeF, RemoteViews> views = new LinkedHashMap<>();
+                for (SizeF size : sizes) views.put(size, render(c, content, size.getHeight()));
+                return new RemoteViews(views);
+            }
+        }
+        int small = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100);
+        int large = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, small);
+        return new RemoteViews(render(c, content, small), render(c, content, large));
+    }
+
+    private static RemoteViews render(Context c, Content data, float height) {
+        RemoteViews board = new RemoteViews(c.getPackageName(), R.layout.board);
+        board.setTextViewText(R.id.widget_title, data.kind.title);
+        board.setTextViewText(R.id.widget_badge, data.badge);
+        String primary = switch(data.kind) { case TASKS -> "archive"; case QUICK -> "chat"; default -> "today"; };
+        board.setOnClickPendingIntent(R.id.widget_root, open(c, primary, 0));
+        board.setOnClickPendingIntent(R.id.widget_chat, open(c, "chat", 0));
+        float scale = Math.max(1f, c.getResources().getConfiguration().fontScale);
+        float available = height - 18 - 24 * scale;
+        boolean footer = data.kind != Kind.QUICK && available >= 92 * scale;
+        board.setViewVisibility(R.id.widget_chat, footer ? View.VISIBLE : View.GONE);
+        int capacity = Math.max(1, Math.min(MAX_ROWS, (int)((available - (footer ? 32 : 0)) / Math.max(36,24*scale))));
+        board.removeAllViews(R.id.widget_rows);
+        List<Line> rows = data.rows.isEmpty() ? Collections.singletonList(new Line(0, "", data.kind.empty, primary, 0)) : data.rows;
+        for (Line line : rows.subList(0, Math.min(rows.size(), capacity))) {
+            RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.board_row);
+            row.setTextViewText(R.id.board_label, line.label);
+            row.setViewVisibility(R.id.board_label, line.label.isEmpty() ? View.GONE : View.VISIBLE);
+            row.setTextViewText(R.id.board_text, line.title);
+            row.setOnClickPendingIntent(R.id.board_row, "check".equals(line.route)
+                    ? checkHabit(c, line.id, data.today) : open(c, line.route, line.id));
+            board.addView(R.id.widget_rows, row);
+        }
+        return board;
+    }
+
+    private static PendingIntent open(Context c, String route, long id) {
+        Intent intent = new Intent(c, Home.class).setData(Uri.parse("zhili://widget/" + route + "/" + id))
+                .putExtra("widgetRoute", route).putExtra("item", id);
+        return PendingIntent.getActivity(c, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static PendingIntent checkHabit(Context c, long id, LocalDate date) {
+        Intent intent = new Intent(c, Bells.class).setAction("widgetHabit")
+                .setData(Uri.parse("zhili://habit/" + date + "/" + id)).putExtra("day", date.toString());
+        return PendingIntent.getBroadcast(c, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 }

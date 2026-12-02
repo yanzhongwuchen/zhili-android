@@ -29,7 +29,7 @@ function settings(){
    setting('现在复盘','查看待处理事项，安排明天','reviewPanel','',null,'查看 ›')
  ])+group('外观与桌面小组件',[
    setting('🌓 深浅色外观模式','设置浅色、深色或跟随系统','theme','',null,(lastTheme?'深色':'浅色')+' ›'),
-   setting('📱 桌面小组件样式库','使用当前归档记录预览组件布局','widget','',null,'去预览 ›')
+   setting('📱 桌面小组件','添加事项、习惯、快捷记录和课表组件','widget','',null,'选择 ›')
  ])+group('数据备份与导出',[
    setting('⬇ 导出归档（Markdown）','生成 .md 文件，兼容 Obsidian / Notion','export','md',null,'导出 ›'),
    setting('⬇ 导出归档（CSV 表格）','可用 Excel / Numbers 直接打开统计','export','csv',null,'导出 ›'),
@@ -101,7 +101,9 @@ function viewAction(act,id){
    modal('添加到系统日历',events.length?events.map(i=>setting(i.title,timeLabel(i),'calendar',i.id,null,'添加 ›')).join(''):empty('暂无设定了日期的日程'));break;
  }
  case 'about':modal('关于智理 AI',`<div class="about-brand"><img src="brand.png" alt=""><strong>智理 v${esc(S.version)}</strong></div><p class="hint">对话与归档保存在本机。启用模型后，近期对话、相关记录和选定附件会发往所配置的服务商。</p>`,btn('完成','close','','primary-btn'));break;
- case 'widget':widgetGallery();break;
+ case 'widget':widgetCatalog();break;
+ case 'widgetPreview':widgetGallery();break;
+ case 'pinWidget':notify(api('pinWidget',{provider:id}));break;
  case 'widgetSize':widgetSize=id;widgetVariant=0;widgetGallery();break;
  case 'widgetToggle':mutate('toggle',{id:Number(id)});widgetGallery();break;
  case 'widgetCheck':viewAction('subcheck',id);widgetGallery();break;
@@ -112,6 +114,12 @@ function viewAction(act,id){
  default:return false;
  }
  return true;
+}
+function widgetCatalog(){
+ const widgets=api('widgetList');
+ const rows=widgets.map(w=>setting(w.name,w.description,'pinWidget',w.provider,null,'添加 ›')).join('');
+ modal('桌面小组件',rows+'<p class="hint">也可以长按桌面空白处，在系统小组件列表中选择智理。</p>',
+   btn('查看样式预览','widgetPreview','','secondary')+btn('完成','close','','primary-btn'));
 }
 let widgetSize='medium',widgetSkin='light',widgetVariant=0;
 function widgetGallery(){
@@ -158,7 +166,7 @@ function widgetGallery(){
    body=card(title('📌 置顶清单 & 最近灵感')+`<div class="w-inset"><b>💡 ${esc(idea?.title||'最近灵感')}</b><div class="w-muted">${esc(idea?.detail||'暂无灵感')}</div></div>`+title('🛒 '+esc(check?.title||'清单'))+(check?.checks||[]).slice(0,3).map((c,n)=>btn((c.done?'☑️ ':'⬜ ')+c.text,'widgetCheck',check.id+','+n,'bare w-todo-line')).join(''));
  }
  const wallpaper=widgetSize==='lock'?'glass-bg':{dark:'dark-bg',morandi:'morandi-bg',glass:'glass-bg',light:''}[widgetSkin];
- modal('📱 桌面小组件样式库',choices(sizes,widgetSize,'widgetSize')+(variants[widgetSize].length>1?choices(variants[widgetSize],widgetVariant,'widgetVariant','样式：'):'')+(widgetSize==='lock'?'':choices(skins,widgetSkin,'widgetSkin'))+`<div class="widget-wallpaper ${wallpaper}">${body}</div><p class="widget-note">样式预览使用本机记录，可在安卓桌面添加「智理 · 今日提醒」。</p>`,btn('完成','close','','primary-btn'));
+ modal('📱 桌面小组件样式库',choices(sizes,widgetSize,'widgetSize')+(variants[widgetSize].length>1?choices(variants[widgetSize],widgetVariant,'widgetVariant','样式：'):'')+(widgetSize==='lock'?'':choices(skins,widgetSkin,'widgetSkin'))+`<div class="widget-wallpaper ${wallpaper}">${body}</div><p class="widget-note">此处为样式预览。点下方按钮可查看本机支持添加的桌面组件。</p>`,btn('选择桌面组件','widget','','primary-btn'));
 }
 $('#personaSelect').addEventListener('change',e=>{
  const name=e.target.value;

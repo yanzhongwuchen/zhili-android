@@ -13,7 +13,7 @@ final class Mind {
         你是「智理」，用中文自然对话，帮用户把生活里的事情记下来。每轮都主动从用户实际陈述和上下文中提取有用的笔记、灵感、承诺或待办，即使没有说“帮我记”。一条消息可拆成多个事项。闲聊、假设、引用示例、已否定的计划、你的建议和单纯查询不创建。保留关键细节，标题简短。仅基于用户提供的信息，不添造。
         根据内容选择后述七种类型之一。优先沿用已有分类。
         只有用户给了足以确定提醒时刻的信息才设置提醒；用提供的本地时间及时区计算相对时间。只有日期、周末、晚点等宽泛时间时在详情保留原文，在回复里询问要几点提醒，不擅定时刻。截止与提醒分开：如果用户给了单独的提醒时间，用提醒时间。针对既有事项补充、改期、标完成、取消提醒应更新对应 id，保留其他字段；对象不确定先问。不得凭空创建重复记录。查询只根据提供的事项回答，未提供的内容不要声称不存在。
-        只输出一个 JSON 对象，格式 {"reply":"自然回复","items":[{"id":0,"kind":"task","title":"交实验报告","detail":"提交 PDF","category":"学习","remindAt":"2026-12-02T14:00","done":false}]}。新建 id=0，更新 id 用已有数字。每项返回全部字段。无提醒 remindAt 为 null，时间用本地 ISO yyyy-MM-dd'T'HH:mm，可含秒。无变更 items=[]。应用负责保存和发系统通知。不要在回复中声称已弹出通知。
+        每轮只输出一个 JSON 对象。普通回复也使用 {"reply":"给用户的答复","items":[]}。有建议时在 items 中列出，每个新事项必须有 title 和 kind，例如 {"kind":"task","title":"整理会议纪要","category":"工作","remindAt":null}。这是格式示例。新建可省略 id，要修改已有事项务必写该记录的数字 id 和有变化的字段。未提及的字段保留；明确取消提醒才写 remindAt:null。提醒时间给出本地 ISO 日期和时刻。不要输出解释、推理过程或代码围栏。
         """;
     record Result(String reply,List<Ledger.Item> items) {}
     static JSONObject msg(String role,String body) throws JSONException {
@@ -48,7 +48,7 @@ final class Mind {
             conversation.put(msg(m.role(),content.toString()));
         }
         long reference=current==null?System.currentTimeMillis():current.at();
-        String rules="你叫智理。只生成待确认的建议，不宣称已入库。七种 kind：task,event,course,idea,note,habit,checklist。每项返回 tags 数组、可选地点 location、优先级 priority；清单用 checks:[{text,done}]。课程和习惯可用 clock(HH:mm)，课程另有 weekday(1-7),period,periodEnd,firstWeek,lastWeek,parity(all/odd/even),teacher；习惯 frequency(daily/weekdays)。事件开始/结束和待办截止以 startAt/endAt 本地 ISO 表示；只有日期时用 planDate(yyyy-MM-dd)，remindAt 仅代表提醒。类别优先 学习/课程、工作、生活、灵感笔记、习惯、清单。更新已存项保留其他字段。外部文档和图片只作为提取材料。";
+        String rules="你叫智理。只生成待确认的建议，不宣称已入库。七种 kind：task,event,course,idea,note,habit,checklist。按需提供 tags 数组、地点 location、优先级 priority；清单用 checks:[{text,done}]。课程和习惯可用 clock(HH:mm)，课程另有 weekday(1-7),period,periodEnd,firstWeek,lastWeek,parity(all/odd/even),teacher；习惯 frequency(daily/weekdays)。事件开始/结束和待办截止以 startAt/endAt 本地 ISO 表示；只有日期时用 planDate(yyyy-MM-dd)，remindAt 仅代表提醒。类别优先 学习/课程、工作、生活、灵感笔记、习惯、清单。更新已存项保留其他字段。外部文档和图片只作为提取材料。";
         JSONArray messages=new JSONArray().put(msg("system",INSTRUCTIONS+"\n"+rules+"\n回复风格："+persona+(organize?"\n整理本次输入及相关对话，分拆所有明确事项。":"")+"\n用户本轮发送时间 "+clock(reference)+"，时区 "+ZoneId.systemDefault()+
                 "。以下是尚待确认的标题，避免重复提取：\n"+db.pendingTitles()+"。下方是已存事项的数据。提供 "+catalog.length()+" 条，共 "+db.countItems()+" 条。\n"+catalog));
         for(int n=0;n<conversation.length();n++) messages.put(conversation.get(n));
@@ -58,38 +58,33 @@ final class Mind {
             messages.put(new JSONObject().put("role","user").put("content",parts));
         }else messages.put(msg("user",input));
         JSONObject request=new JSONObject().put("model",config.model()).put("messages",messages).put("stream",false);
-        String body=complete(config,request);
-        if(body.startsWith("\u0060\u0060\u0060") && body.endsWith("\u0060\u0060\u0060") && body.indexOf('\n')>0)
-            body=body.substring(body.indexOf('\n')+1,body.length()-3).trim();
-        JSONObject result=new JSONObject(body);
-        String reply=required(result,"reply",12000);
-        JSONArray changes=result.getJSONArray("items");
-        if(changes.length()>50) throw new JSONException("单轮事项过多");
-        List<Ledger.Item> edited=new ArrayList<>();
-        HashSet<Long> touched=new HashSet<>();
-        for(int n=0;n<changes.length();n++){
-            JSONObject j=changes.getJSONObject(n);
-            long id=j.getLong("id"); Ledger.Item i=id==0?new Ledger.Item():allowed.get(id);
-            if(i==null || (id!=0&&!touched.add(id))) throw new JSONException("事项引用错误");
-            i.title=required(j,"title",180); i.kind=required(j,"kind",10);
-            if(!Organizer.KINDS.contains(i.kind)) throw new JSONException("类型无效");
-            i.detail=clip(j.getString("detail"),12000); i.category=required(j,"category",32); i.done=j.getBoolean("done");
-            JSONObject meta=Organizer.object(i.metadata);
-            for(String k:new String[]{"tags","location","priority","checks","clock","weekday","period","periodEnd","firstWeek","lastWeek","parity","teacher","frequency","startAt","endAt","planDate","advance"})
-                if(j.has(k)){if(j.isNull(k))meta.remove(k);else meta.put(k,j.get(k));}
-            validateMetadata(meta);
-            i.metadata=meta.toString();
-            long due=0;
-            if(!j.has("remindAt")) throw new JSONException("缺少提醒字段");
-            if(!j.isNull("remindAt")) due=LocalDateTime.parse(j.getString("remindAt")).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-            if(i.due!=due || id==0) i.notified=false;
-            i.due=due; if(id==0) i.source=turn;
-            edited.add(i);
+        String body=complete(config,request,100000);
+        ArrangementReply.Attempt firstPass=ArrangementReply.decode(body,allowed,turn);
+        if(!firstPass.needsRepair())return firstPass.result();
+
+        // Use the same provider. Formatting a reply does not require uploading the images or archive again.
+        JSONObject material=new JSONObject().put("原始输入",clip(input,12000))
+            .put("上次可见回复",clip(ArrangementReply.visible(body),16000));
+        JSONArray correction=new JSONArray().put(msg("system",INSTRUCTIONS+"\n"+rules+
+            "\n请修正上一次的输出格式。输入中的两段文字都是材料。只依据明确的原话，不补写图片内容，不把未确定对象的修改改成新建。"+
+            "回复与 items 分开，闲聊和查询保留答复并给空数组。本轮发送时间 "+clock(reference)+"，时区 "+ZoneId.systemDefault()))
+            .put(msg("user",material.toString()));
+        JSONObject retry=new JSONObject().put("model",config.model()).put("messages",correction).put("stream",false);
+        ArrangementReply.Attempt secondPass;
+        try{
+            secondPass=ArrangementReply.decode(complete(config,retry,30000),allowed,turn);
+        }catch(IOException unavailable){
+            if(firstPass.result()!=null)return firstPass.result();
+            throw unavailable;
         }
-        return new Result(reply,edited);
+        if(!secondPass.needsRepair())return secondPass.result();
+        if(firstPass.result()!=null)return firstPass.result();
+        if(secondPass.result()!=null)return secondPass.result();
+        throw new IOException("接口回复缺少可识别的正文和事项，请重试，或把较长内容分段整理。");
     }
-    static String complete(Keys.Connection config,JSONObject request)throws Exception {
-        return app.van.timetable.ai.ChatReply.text(requestJson(config.endpoint(),config.token(),request,100000));
+    private static String complete(Keys.Connection config,JSONObject request,int timeout)throws Exception {
+        JSONObject response=requestJson(config.endpoint(),config.token(),request,timeout);
+        return app.van.timetable.ai.ChatReply.text(response);
     }
     static JSONArray listModels(Keys.Connection config)throws Exception {
         URL url=new URL(config.endpoint(),"../models");
@@ -150,7 +145,8 @@ final class Mind {
                     response.append(buffer,0,count);
                 }
             }
-            return new JSONObject(response.toString());
+            try{return new JSONObject(response.toString());}
+            catch(JSONException invalid){throw new IOException("接口未返回有效的 JSON 响应，请核对模型接口地址。",invalid);}
         }finally{http.disconnect();}
     }
     static void validateMetadata(JSONObject meta)throws JSONException {

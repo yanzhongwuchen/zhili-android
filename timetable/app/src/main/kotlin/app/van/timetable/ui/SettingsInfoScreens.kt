@@ -116,18 +116,14 @@ fun NotificationSettings(p: Preferences, vm: VanViewModel) {
             TextButton(onClick = { refresh++ }) { Text("重新检查状态 $refresh") }
         }
         Panel {
-            Text("小米手环通知镜像", fontWeight = FontWeight.Medium)
-            Text(
-                "1. 连接小米运动健康与手环。\n2. 在消息通知中允许智理。\n3. 点击下面的测试按钮，检查手机和手环是否都收到。\n4. 未收到时检查通知授权、运动健康连接和手机省电设置。"
-            )
+            Text("课程通知测试", fontWeight = FontWeight.Medium)
             Button(onClick = { Scheduler.testNotification(context) }) { Text("发送测试通知") }
-            Muted("是否转发取决于运动健康设置和实际设备，不使用额外蓝牙权限。")
         }
     }
 }
 
 @Composable
-fun About(nav: (String) -> Unit = {}) {
+fun About() {
     val context = LocalContext.current
     val version =
         remember(context) {
@@ -148,7 +144,7 @@ fun About(nav: (String) -> Unit = {}) {
                 "课程与设置保存在本机，不收集使用统计。教务登录内容直接进入学校网站，App不读取或保存账号密码。默认导入完成清除登录会话；可主动保留。导出文件包含你选择的课程信息，请自行决定分享对象。备份不包含登录Cookie和系统权限。"
             )
             Text(
-                "AI 扩展按需安装，点击发送后直接请求你配置的 API。问答可附上勾选的课程摘要。调课和复习只发送你的要求及参考日期，在手机上检查空档。截图在本机识别，只发送你核对后的文字。密钥和已设的截图提醒保存在扩展内。"
+                "AI 课表助手共用智理的文本模型，点击发送后直接请求所选服务商。问答可附上勾选的课程摘要。调课和复习只发送你的要求及参考日期，在手机上检查空档。截图在本机识别，只发送你核对后的文字。密钥和已设的提醒保存在手机上。"
             )
         }
         Panel {
@@ -158,7 +154,6 @@ fun About(nav: (String) -> Unit = {}) {
             )
             Text("完整恢复会替换全部课表，操作前自动保存本机恢复快照。")
         }
-        Action("历史版本更新", "查看 $version 及以往版本的更新内容") { nav("changelog") }
         Action("开源与第三方许可", "查看本地许可声明") {
             context.startActivity(Intent(context, app.van.timetable.LicenseActivity::class.java))
         }

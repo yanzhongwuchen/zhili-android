@@ -1,0 +1,7 @@
+<resources>
+    <color name="board_surface">#F7FAFF</color>
+    <color name="board_text">#192F50</color>
+    <color name="board_muted">#50627B</color>
+    <color name="board_accent">#1D53BD</color>
+    <color name="board_tint">#E1ECFF</color>
+</resources>

@@ -60,6 +60,7 @@ public class TimetableRunner extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            app.shiyu.journal.ArrangementAudit.run();
             Intent intent = getTargetContext().getPackageManager()
                 .getLaunchIntentForPackage(getTargetContext().getPackageName());
             Activity home = startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
