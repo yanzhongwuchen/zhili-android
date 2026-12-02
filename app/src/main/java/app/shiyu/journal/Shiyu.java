@@ -1,0 +1,76 @@
+package app.shiyu.journal;
+
+import android.app.Application;
+import android.database.sqlite.SQLiteDatabase;
+import android.os.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.net.SocketTimeoutException;
+import org.json.*;
+
+public class Shiyu extends app.van.timetable.VanApplication {
+    JournalTimetable timetable; Ledger db; Keys keys,vision; Organizer org; volatile boolean busy;
+    final ExecutorService worker=Executors.newSingleThreadExecutor();
+    final Handler main=new Handler(Looper.getMainLooper());
+    Runnable observer;
+    private int alarmAccess=-1;
+    @Override public app.van.timetable.ai.ApiConfig readTextChannel() throws Exception {
+        return keys.active()?new app.van.timetable.ai.ApiConfig(Keys.endpoint(keys.base()).toExternalForm(),keys.model(),keys.token()):null;
+    }
+    @Override public void saveTextChannel(app.van.timetable.ai.ApiConfig profile) throws Exception {
+        keys.save(profile.endpoint().toExternalForm(),profile.getModel(),profile.getKey(),true);
+    }
+    @Override public void clearTextChannel() throws Exception { keys.save(keys.base(),keys.model(),"",false); }
+    void refreshAlarms(){
+        int access=(Bells.permitted(this)?1:0) | (Bells.precise(this)?2:0);
+        if(access==alarmAccess)return;
+        alarmAccess=access;
+        if((access&1)!=0)Bells.restore(this);
+    }
+    @Override public void onCreate() {
+        super.onCreate(); db=new Ledger(this); keys=new Keys(this);vision=new Keys(this,"vision");org=new Organizer(this);
+        db.getWritableDatabase().execSQL("UPDATE msg SET state='上次整理被中断' WHERE state='pending'");
+        Bells.channel(this); timetable=new JournalTimetable(this); timetable.start();
+    }
+    void changed(){ if(observer!=null) observer.run(); BoardWidget.refresh(this);}
+    void send(String body,long retry,String uri,String mime,String name,boolean organize) {
+        if(busy)throw new IllegalStateException("上一条消息仍在整理");
+        busy=true;
+        long turn=retry!=0?retry:db.message("user",body,"pending");
+        db.status(turn,"pending");
+        if(!uri.isEmpty())org.sql().execSQL("INSERT OR REPLACE INTO attachment VALUES(?,?,?,?)",new Object[]{turn,uri,mime,name});
+        boolean remote=keys.active();
+        worker.execute(()->{
+            try {
+                JSONArray files=org.rows("SELECT * FROM attachment WHERE message=?",""+turn);
+                JSONArray pictures=null;String prompt=body;
+                if(files.length()>0){JSONObject f=files.getJSONObject(0);Media.Input data=Media.read(this,f.getString("uri"),f.getString("mime"));pictures=data.images();prompt+="\n"+data.text();}
+                boolean visual=pictures!=null&&pictures.length()>0;
+                if(visual&&!vision.active())throw new IllegalArgumentException("请先配置并启用视觉模型");
+                Mind.Result result=(remote||visual)?Mind.ask(visual?vision:keys,db,prompt,turn,org.options().optString("prompt","高效秘书"),pictures,organize):Pocket.capture(prompt,turn,db);
+                main.post(()->apply(turn,result));
+            } catch(Exception e) {
+                String problem=e instanceof SocketTimeoutException?"接口响应超时":e instanceof org.json.JSONException || e instanceof java.time.DateTimeException?"模型未返回可用的整理结果":e instanceof java.io.IOException && e.getMessage()!=null && e.getMessage().matches(".*(接口|密钥|权限|请求受限).*")?e.getMessage():"无法连接模型，请检查网络与接口设置";
+                if(e instanceof IllegalArgumentException && e.getMessage()!=null)problem=e.getMessage();
+                String message=problem;main.post(()->fail(turn,message));
+            }
+        });
+        changed();
+    }
+    private void fail(long turn,String reason){db.status(turn,reason);busy=false;changed();}
+    private void apply(long turn,Mind.Result result) {
+        SQLiteDatabase sql=db.getWritableDatabase();
+        try {
+            sql.beginTransaction();
+            try {
+                long replyId=db.message("assistant",result.reply(),"ok");
+                for(Ledger.Item i:result.items()){
+                    org.propose(replyId,turn,i);
+                }
+                db.status(turn,"ok");
+                sql.setTransactionSuccessful();
+            } finally {sql.endTransaction();}
+        } catch(Exception e) {fail(turn,"整理卡保存失败，请重试");return;}
+        busy=false; changed();
+    }
+}

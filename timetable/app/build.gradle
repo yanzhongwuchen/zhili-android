@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+android {
+    namespace 'app.van.timetable'
+    compileSdk 37
+    defaultConfig { minSdk 26 }
+    buildFeatures { compose true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    api project(':core:data')
+    implementation project(':softglass')
+    implementation platform(libs.compose.bom)
+    implementation libs.compose.ui
+    implementation libs.compose.ui.tooling.preview
+    implementation libs.compose.material3
+    implementation libs.compose.material.icons.extended
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.lifecycle.viewmodel.compose
+    implementation libs.androidx.lifecycle.runtime.compose
+    implementation libs.androidx.core.ktx
+    implementation libs.androidx.exifinterface
+    implementation libs.androidx.webkit
+    implementation libs.kotlinx.serialization.json
+    implementation libs.kotlinx.coroutines.android
+    implementation libs.jxl
+    implementation libs.tesseract4android
+    debugImplementation libs.compose.ui.tooling
+    debugImplementation libs.compose.ui.test.manifest
+    testImplementation libs.junit
+}

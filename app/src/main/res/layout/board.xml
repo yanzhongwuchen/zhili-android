@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:orientation="vertical" android:padding="16dp" android:background="@drawable/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent">
+<TextView android:id="@+id/widget_title" android:textColor="#1C3153" android:textStyle="bold" android:textSize="17sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+<TextView android:id="@+id/widget_items" android:textColor="#425570" android:paddingTop="6dp" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+<TextView android:id="@+id/widget_chat" android:text="跟智理说  ›" android:textStyle="bold" android:textColor="#2563EB" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>

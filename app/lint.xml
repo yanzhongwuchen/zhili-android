@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Home registers OnBackInvokedDispatcher on API 33+. onBackPressed serves API 26–32. -->
+    <issue id="GestureBackNavigation">
+        <ignore path="src/main/java/app/shiyu/journal/Home.java"/>
+    </issue>
+</lint>

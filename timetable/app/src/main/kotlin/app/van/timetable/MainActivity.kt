@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package app.van.timetable
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.van.timetable.ui.*
+
+class MainActivity : ComponentActivity() {
+    private val vm: VanViewModel by viewModels()
+    private var launchIntent by mutableStateOf<Intent?>(null)
+    private var launchSequence by mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        launchSequence = savedInstanceState?.getInt("launchSequence") ?: 0
+        launchIntent = intent
+        setContent {
+            val state by vm.state.collectAsStateWithLifecycle()
+            val target = launchIntent ?: intent
+            VanTheme(state.preferences) {
+                VanApp(
+                    vm,
+                    target.getStringExtra("courseId"),
+                    target.getStringExtra("date"),
+                    target.getStringExtra("scheduleId"),
+                    target.getBooleanExtra("openTimetable", false),
+                    launchSequence,
+                    target.getStringExtra("sessionId"),
+                    target.getStringExtra("originalDate"),
+                    target.getStringExtra("route"),
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchIntent = intent
+        launchSequence++
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("launchSequence", launchSequence)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (application as VanApplication).onTimetableResumed()
+    }
+}

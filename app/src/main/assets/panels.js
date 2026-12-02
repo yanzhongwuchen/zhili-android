@@ -1,0 +1,148 @@
+'use strict';
+
+function setting(title,sub,action,id='',on=null,value='配置 ›'){
+ const switchOn=on!==null;
+ const control=switchOn?`<span class="toggle ${on?'on':''}"></span>`:`<span class="settings-val">${esc(value)}</span>`;
+ return `<button class="settings-item clickable bare" data-a="${action}" data-id="${esc(id)}" ${switchOn?`role="switch" aria-checked="${on}"`:''}><span class="setting-copy"><b>${esc(title)}</b><span class="settings-sub">${esc(sub)}</span></span>${control}</button>`;
+}
+function settings(){
+ const o=S.options;
+ const group=(title,rows)=>`<div class="settings-group-title">${title}</div><div class="settings-card">${rows.join('')}</div>`;
+ const profile=`<div class="settings-profile"><div class="avatar-circle">智</div><div class="profile-copy"><strong>个人空间（本机保存）</strong><div class="settings-sub">📱 ${S.items.length} 条记录 · 数据保存在此设备</div></div>${btn('导出数据','export','','mini-pill-btn defer')}</div>`;
+ return profile+group('功能模块定制（按需开关）',[
+   setting('📚 首页显示今日课程','在「今日看板」中展示当天课程卡片与周次','switch','homeCourse',!!o.homeCourse),
+   setting('📅 导航栏显示「课表」入口','在底部悬浮导航栏中添加独立的周课表 Tab','switch','navCourse',!!o.navCourse),
+   S.nativeTimetable?setting('管理课表','多份课表、课程导入、调停课和作息','fullCourse','',null,'打开 ›'):'',
+   o.navCourse||o.homeCourse?setting('学期与节次设置',S.nativeTimetable?'管理开学日期、总周数与当前学期':'开学 '+o.semester+' · 按学期计算单双周','semester'):'',
+   setting('🔥 习惯打卡模块','在今日看板中显示每日习惯与连续天数','switch','habits',o.habits!==false),
+   setting('🗓️ 添加至手机系统日历','选择一条日程，打开系统日历保存','calendarItems','',null,'选择 ›')
+ ])+group('AI 模型与 BYOK 路由（自填 API Key）',[
+   setting('文本对话 & 自动整理模型',S.text.model+' · '+(S.text.hasKey?'Key 已加密保存':'使用自己的 API Key'),'profile','text'),
+   setting('识图 & 截图/文档视觉模型',(S.vision.active?S.vision.model:'视觉模型')+' · 自动路由识图任务','profile','vision'),
+   setting('整理卡片触发方式','控制 AI 何时弹出半自动确认卡片','reviewMode','',null,o.reviewMode==='batch'?'批量整理 ›':'实时卡片 + 批量整理 ›')
+ ])+group('AI 人设与提醒策略',[
+   setting('默认 AI 人设与 Prompt',(o.persona||'高效秘书')+' · 支持自定义语气','persona','',null,'编辑 ›'),
+   setting('🌙 晚间 AI 轻量复盘','自动汇总今日未完成事项，询问顺延或拆解','reviewOptions','',null,o.review?(o.reviewTime||'21:30')+' ›':'未开启 ›'),
+   setting('🔕 免打扰时段','免打扰期间跳过复盘通知','reviewOptions','',null,o.quiet?'已开启 ›':'未开启 ›'),
+   setting('系统通知','到期时由 Android 投递事项提醒','permission','',null,S.notifications?'已允许 ›':'去开启 ›'),
+   setting('准时提醒','查看系统精确闹钟权限','exact','',null,S.exact?'已允许 ›':'去授权 ›'),
+   setting('现在复盘','查看待处理事项，安排明天','reviewPanel','',null,'查看 ›')
+ ])+group('外观与桌面小组件',[
+   setting('🌓 深浅色外观模式','设置浅色、深色或跟随系统','theme','',null,(lastTheme?'深色':'浅色')+' ›'),
+   setting('📱 桌面小组件样式库','使用当前归档记录预览组件布局','widget','',null,'去预览 ›')
+ ])+group('数据备份与导出',[
+   setting('⬇ 导出归档（Markdown）','生成 .md 文件，兼容 Obsidian / Notion','export','md',null,'导出 ›'),
+   setting('⬇ 导出归档（CSV 表格）','可用 Excel / Numbers 直接打开统计','export','csv',null,'导出 ›'),
+   setting('自定义分类','新增、排序或修改分类颜色','categories','',null,'管理 ›')
+ ])+group('关于与版本更新',[
+   `<button class="settings-item bare about-row" data-a="about"><img src="brand.png" alt=""><span class="setting-copy"><b>关于智理 AI</b><span class="settings-sub">当前版本 v${esc(S.version)}（Build ${esc(S.build)}）</span></span><span class="settings-val">详情 ›</span></button>`
+ ]);
+}
+function viewAction(act,id){
+ switch(act){
+ case 'quickTheme':prefs({theme:lastTheme?'light':'dark'});break;
+ case 'day':selectedWeekday=Number(id);renderCalendar();break;
+ case 'collision':modal('同节次课程',id.split(',').map(n=>{const i=byId(n);return setting(i.title,courseSlot(i),'detail',i.id,null,'查看 ›')}).join(''));break;
+ case 'paste':
+   modal('📋 粘贴外部 AI / 微信聊天记录',field('支持豆包 / DeepSeek / ChatGPT / 微信群通知',area('external','',2)),saveButton('✨ AI 智能解析并批量整理'),f=>{
+     const pasted=f.get('external').trim();
+     if(!pasted)throw Error('请先粘贴聊天记录');
+     if($('#input').value.trim())throw Error('请先处理输入框中尚未发送的内容');
+     $('#input').value=pasted;send(true);closeSheet();
+   });break;
+ case 'image':nav('chat');api('file',{kind:'image'});break;
+ case 'filters':{
+   const tags=Array.from(new Set(S.items.flatMap(i=>i.tags||[])));
+   const options=values=>Object.fromEntries([['','全部'],...values.map(x=>[x,'#'+x])]);
+   modal('筛选归档',field('内容类型',select('kind',{'':'全部',...kinds},type))+field('标签',select('tag',options(tags),tag)),btn('手动新建记录','manual','','secondary')+saveButton('应用筛选'),f=>{type=f.get('kind');tag=f.get('tag');closeSheet();draw()});break;
+ }
+ case 'aiSearch':aiSearch=!aiSearch;renderArchive();$('#search').focus();break;
+ case 'subcheck':{
+   const [itemId,index]=id.split(',').map(Number),i=byId(itemId);
+   mutate('edit',{item:{...i,checks:i.checks.map((c,n)=>n===index?{...c,done:!c.done}:c)}});break;
+ }
+ case 'calendarItems':{
+   const events=S.items.filter(i=>i.kind==='event'&&moment(i));
+   modal('添加到系统日历',events.length?events.map(i=>setting(i.title,timeLabel(i),'calendar',i.id,null,'添加 ›')).join(''):empty('暂无设定了日期的日程'));break;
+ }
+ case 'about':modal('关于智理 AI',`<div class="about-brand"><img src="brand.png" alt=""><strong>智理 v${esc(S.version)}</strong></div><p class="hint">对话与归档保存在本机。启用模型后，近期对话、相关记录和选定附件会发往所配置的服务商。</p>`,btn('完成','close','','primary-btn'));break;
+ case 'widget':widgetGallery();break;
+ case 'widgetSize':widgetSize=id;widgetVariant=0;widgetGallery();break;
+ case 'widgetToggle':mutate('toggle',{id:Number(id)});widgetGallery();break;
+ case 'widgetCheck':viewAction('subcheck',id);widgetGallery();break;
+ case 'widgetSkin':widgetSkin=id;widgetGallery();break;
+ case 'widgetVariant':widgetVariant=Number(id);widgetGallery();break;
+ case 'toggleDetail':mutate('toggle',{id:Number(id)});detail(id);break;
+ case 'manual':closeSheet();editor({kind:'task',category:cat||'生活',title:'',detail:''});break;
+ default:return false;
+ }
+ return true;
+}
+let widgetSize='medium',widgetSkin='light',widgetVariant=0;
+function widgetGallery(){
+ const sizes={lock:'锁屏组件',small:'小号 2×2',medium:'中号 4×2',large:'大号 4×4'};
+ const skins={light:'☀️ 极简浅色',dark:'🌙 深邃暗夜',glass:'🫧 磨砂透明',morandi:'🎨 柔和莫兰迪'};
+ const variants={lock:['锁屏胶囊 + 进度环'],small:['倒计时 + 习惯','快捷 AI + 完成率'],medium:['双栏日程待办','纯待办清单','习惯周热力条'],large:['全能今日看板','灵感 & 清单便签墙']};
+ const choices=(entries,current,act,prefix='')=>`<div class="w-pill-tabs">${Object.entries(entries).map(([k,t])=>btn(prefix+t,act,k,'w-tab'+(String(current)===k?' active':''))).join('')}</div>`;
+ const tasks=S.items.filter(i=>['task','event'].includes(i.kind)&&belongs(i,day()));
+ const habits=S.items.filter(i=>i.kind==='habit'&&!i.done&&(i.frequency!=='weekdays'||![0,6].includes(day().getDay())));
+ const next=S.items.filter(i=>!i.done&&i.due>=Date.now()).sort((a,b)=>a.due-b.due)[0];
+ const nextTitle=esc(next?.title||'暂无安排'),nextMeta=esc(next?[stamp(next.due),next.location||next.category].join(' · '):'');
+ const pct=tasks.length?Math.round(100*tasks.filter(i=>i.done).length/tasks.length):0;
+ const progress=habits.filter(habitDone).length+'/'+habits.length;
+ const shortDate=day().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'});
+ const taskLines=(items,showTime=false)=>items.map(i=>`<button class="w-todo-line bare ${i.done?'finished':''}" data-a="widgetToggle" data-id="${i.id}"><span>${i.done?'☑️':'⬜'}</span><span class="w-line-title">${esc(i.title)}</span>${showTime?`<small class="w-muted">${esc(timeLabel(i))}</small>`:''}</button>`).join('')||'<div class="w-muted">今天暂无待办</div>';
+ const card=(inner,cls='')=>`<div class="w-card skin-${widgetSkin} ${cls}">${inner}</div>`;
+ const title=(l,r='')=>`<div class="w-heading"><b>${l}</b><span class="w-muted">${r}</span></div>`;
+ const nextBlock=`<strong class="w-subtitle">${nextTitle}</strong><div class="w-muted">${nextMeta}</div>`;
+ let body;
+ if(widgetSize==='lock'){
+    body=`<div class="lock-clock"><div>${shortDate}</div>${clock(new Date())}</div><div class="w-lock-row"><div class="w-lock-pill">${title('⏰ 即将到来')}<strong>${nextTitle}</strong><div class="w-muted">${nextMeta}</div></div><div class="w-lock-circle"><strong>${progress}</strong><small>习惯</small></div></div>`;
+ }else if(widgetSize==='small'){
+   const one=widgetVariant?`${btn('💬','chat','','bare widget-quick')}<div><b>快捷跟 AI 说</b><div class="w-muted">记待办 / 存灵感 / 识图</div></div>`:`<div>${title('⏰ 下一项安排')}${nextBlock}</div>`;
+   const two=widgetVariant?`${title('✅ 今日进度',pct+'%')}<strong class="w-progress">${tasks.filter(i=>i.done).length}/${tasks.length}</strong><progress max="100" value="${pct}"></progress>`:
+   `${title('🔥 习惯打卡',progress)}<div>${habits.slice(0,3).map(i=>btn((habitDone(i)?'✅ ':'⭕ ')+i.title,'widgetToggle',i.id,'bare w-todo-line')).join('')}</div>`;
+   body=`<div class="w-small-grid">${card(one,'w-square')}${card(two,'w-square')}</div>`;
+ }else if(widgetSize==='medium'){
+   if(widgetVariant===0){
+     body=card(`<div class="w-next"><div>${title(shortDate)}${nextBlock}</div><small>${S.notifications?'⏰ 系统提醒已开启':'系统通知未开启'}</small></div><div>${title('今日待办（可直接勾选）')}${taskLines(tasks.slice(0,3))}</div>`,'w-two-columns');
+   }else if(widgetVariant===1){
+     body=card(title('✅ 今日待办清单',`${tasks.filter(i=>i.done).length}/${tasks.length} 已完成`)+taskLines(tasks.slice(0,4),true));
+   }else{
+     const heat=weekdays.map((d,n)=>{const key=ymd(day(n-(day().getDay()+6)%7)),nDone=habits.filter(i=>(i.logs||[]).includes(key)).length;
+       return `<div class="heat-cell ${nDone?'logged':''}" aria-label="${d} ${nDone} 次打卡">${d.slice(-1)}</div>`}).join('');
+     body=card(title('🔥 本周习惯打卡热力','最长连续 '+Math.max(0,...habits.map(streak))+' 天')+`<div class="w-muted">今日已完成 ${progress} 项习惯</div><div class="heat-bar">${heat}</div>`);
+   }
+ }else if(!widgetVariant){
+   const board=(S.options.homeCourse||S.options.navCourse)?scheduleOverview(day(),1):null;
+   const courses=S.options.homeCourse||S.options.navCourse?(board?(board.rows||[]):S.items.filter(i=>courseOn(i,day()))).slice(0,2):[];
+   const focus=courses.length?`<div class="w-small-grid">${courses.map(i=>`<div class="w-inset"><small>${esc(i.clock||courseSlot(i))} · ${esc(i.location||'')}</small><b>${esc(i.title)}</b></div>`).join('')}</div>`:`<div class="w-inset">${title('今日专注重点')}${nextBlock}</div>`;
+   body=card(title('☀️ 今日总览 · '+shortDate)+focus+title('✅ 今日待办')+taskLines(tasks.slice(0,3))+`<div class="w-heading"><b>🔥 习惯 ${progress}</b>${btn('💬 快捷跟 AI 说','chat','','w-tab')}</div>`);
+ }else{
+   const idea=S.items.find(i=>i.kind==='idea'),check=S.items.find(i=>i.kind==='checklist');
+   body=card(title('📌 置顶清单 & 最近灵感')+`<div class="w-inset"><b>💡 ${esc(idea?.title||'最近灵感')}</b><div class="w-muted">${esc(idea?.detail||'暂无灵感')}</div></div>`+title('🛒 '+esc(check?.title||'清单'))+(check?.checks||[]).slice(0,3).map((c,n)=>btn((c.done?'☑️ ':'⬜ ')+c.text,'widgetCheck',check.id+','+n,'bare w-todo-line')).join(''));
+ }
+ const wallpaper=widgetSize==='lock'?'glass-bg':{dark:'dark-bg',morandi:'morandi-bg',glass:'glass-bg',light:''}[widgetSkin];
+ modal('📱 桌面小组件样式库',choices(sizes,widgetSize,'widgetSize')+(variants[widgetSize].length>1?choices(variants[widgetSize],widgetVariant,'widgetVariant','样式：'):'')+(widgetSize==='lock'?'':choices(skins,widgetSkin,'widgetSkin'))+`<div class="widget-wallpaper ${wallpaper}">${body}</div><p class="widget-note">样式预览使用本机记录，可在安卓桌面添加「智理 · 今日提醒」。</p>`,btn('完成','close','','primary-btn'));
+}
+$('#personaSelect').addEventListener('change',e=>{
+ const name=e.target.value;
+ if(name==='custom'){action('persona');renderChat();return;}
+ const extra=S.options.personaCustom||'';
+ prefs({persona:personas[name],prompt:personaPrompts[name]+' '+extra});
+});
+$('#search').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing&&aiSearch&&terms.trim()){
+   e.preventDefault();
+   if(!S.text.active){notify('请先在设置中启用文本模型');return}
+   if(S.busy){notify("上一条请求仍在处理中");return;}
+   if(S.file){notify("请先在对话中处理已选择的附件");return;}
+   try{
+     api("send",{body:"请根据已归档的记录回答，不创建整理卡："+terms.trim()});
+     refresh();
+     searchTurn=S.messages.filter(m=>m.role==="user").at(-1)?.id||0;
+     renderArchive();
+   }catch(error){notify(error.message)}
+
+ }
+});

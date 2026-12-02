@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="android.css"><title>智理</title></head>
+<body>
+    <div class="views-container">
+
+      <!-- 1. TODAY DASHBOARD -->
+      <section id="view-today" class="view active">
+        <div class="page-header">
+          <div>
+            <div class="page-title">今日看板</div>
+            <div class="page-subtitle">
+              <span></span>
+              <span hidden id="todayWeekMeta"></span>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" title="桌面小组件预览" data-a="widget">📱</button>
+            <button class="icon-btn" title="切换深浅色" data-a="quickTheme">🌓</button>
+          </div>
+        </div>
+
+        <!-- Overdue Section -->
+        <div id="overdueContainer"></div>
+
+        <!-- Today's Courses (Hidden unless Course Mode is ON in Settings) -->
+        <div hidden id="todayCourseSection">
+          <div class="section-head">
+            <div class="section-title">📚 今日课程 <span class="section-count" id="todayCourseCount">0</span></div>
+            <button class="section-action" data-a="nav" data-id="course">查看周课表 ›</button>
+          </div>
+          <div id="todayCoursesStrip" class="course-strip"></div>
+        </div>
+
+        <!-- Today's Todos -->
+        <div class="section-head">
+          <div class="section-title">✅ 今日待办与日程 <span class="section-count" id="todayTodoCount">0</span></div>
+          <button class="section-action" data-a="nav" data-id="chat">+ 跟 AI 说</button>
+        </div>
+        <div class="card" id="todayTodoList"></div>
+
+        <!-- Today's Habits -->
+        <div id="todayHabitSection">
+          <div class="section-head">
+            <div class="section-title">🔥 习惯打卡 <span class="section-count" id="habitProgress">0/0</span></div>
+          </div>
+          <div class="habit-grid" id="todayHabitGrid"></div>
+        </div>
+      </section>
+
+      <!-- 2. CALENDAR & TIMETABLE -->
+      <section id="view-course" class="view">
+        <div class="page-header">
+          <div>
+            <div class="page-title">日历与课表</div>
+            <div class="page-subtitle"></div>
+          </div>
+          <div class="header-actions">
+            <button class="mini-pill-btn defer" data-a="fullCourse">管理课表</button>
+            <button class="icon-btn" title="导入课表" aria-label="导入课表" data-a="fullCourse" data-id="import">📥</button>
+          </div>
+        </div>
+
+        <div class="segmented">
+          <button id="seg-timetable" class="seg-btn active" data-a="mode" data-id="week">周课表</button>
+          <button id="seg-timeline" class="seg-btn" data-a="mode" data-id="day">日程时间轴</button>
+        </div>
+
+        <div id="calTimetablePane">
+          <div class="week-nav">
+            <button class="week-nav-btn" data-a="shift" data-id="-1">‹ 上周</button>
+            <span id="weekLabel"></span>
+            <button class="week-nav-btn" data-a="shift" data-id="1">下周 ›</button>
+          </div>
+          <div id="timetableGrid" class="timetable"></div><div id="clockCourses"></div>
+        </div>
+
+        <div id="calTimelinePane">
+          <div class="day-strip" id="dayStrip"></div>
+          <div id="timelineList"></div>
+        </div>
+      </section>
+
+      <!-- 3. ARCHIVE & CATEGORIES -->
+      <section id="view-archive" class="view">
+        <div class="page-header">
+          <div>
+            <div class="page-title">归档与分类</div>
+            <div class="page-subtitle">笔记 · 灵感 · 清单 · 原始对话溯源</div>
+          </div>
+          <div class="header-actions">
+            <button class="icon-btn" title="新建分类" data-a="editCategory">＋</button>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <span>🔍</span>
+          <input id="search" aria-label="搜索归档" type="text" placeholder="搜索标题、正文或标签..." />
+          <button id="aiSearchToggle" class="ai-search-toggle" data-a="aiSearch">✨ 问 AI</button>
+        </div>
+
+        <div hidden id="aiSearchAnswer" class="card"></div>
+
+        <div class="chip-strip" id="categoryChips"></div>
+        <div id="results"></div>
+      </section>
+
+      <!-- 4. AI CHAT -->
+      <section id="view-chat" class="view chat-view">
+        <div class="chat-header">
+          <div>
+            <select id="personaSelect" class="persona-select">
+              <option value="secretary">💼 高效秘书风</option>
+              <option value="companion">🌿 温暖陪伴风</option>
+              <option value="coach">🔥 严厉督促风</option>
+              <option value="custom">✎ 自定义人设</option>
+            </select>
+            <div class="model-pill">
+              <span class="model-dot"></span>
+              <span id="activeModelLabel"></span>
+            </div>
+          </div>
+          <button class="mini-pill-btn done" data-a="batch">✨ 一键整理</button>
+        </div>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <div class="chat-composer">
+          <div id="attachment" hidden></div>
+          <div class="quick-tools">
+            <button class="tool-chip" data-a="paste">📋 粘贴外部聊天</button>
+            <button class="tool-chip" data-a="image">📷 课表/截图识别</button>
+            <button class="tool-chip" data-a="attach">🔗 链接/PDF解析</button>
+          </div>
+          <div class="composer-row">
+            <input id="input" type="text" enterkeyhint="send" aria-label="聊天输入" placeholder="聊聊安排、记个灵感，或说“推迟半小时”..." />
+            <button class="send-btn" aria-label="发送" data-a="send">↑</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. DETAILED SETTINGS VIEW -->
+      <section id="view-settings" class="view">
+        <div class="page-header">
+          <div>
+            <div class="page-title">设置</div>
+            <div class="page-subtitle">模块定制 · BYOK 模型 · 提醒与小组件</div>
+          </div>
+        </div>
+        <div id="settingsContainer"></div>
+      </section>
+
+    </div>
+
+    <!-- Floating Pill Bottom Navigation (Rendered Dynamically) -->
+    <nav aria-label="主导航" id="bottomNav" class="bottom-nav"></nav>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle"><form id="sheetForm">
+<button type="button" class="sheet-handle" data-a="close" aria-label="关闭"></button>
+<h2 class="sheet-title" id="sheetTitle"></h2><div id="sheetBody"></div><footer id="sheetFoot"></footer>
+</form></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script><script src="views.js"></script><script src="forms.js"></script><script src="panels.js"></script></body></html>
