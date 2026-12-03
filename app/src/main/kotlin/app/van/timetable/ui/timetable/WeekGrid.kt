@@ -11,12 +11,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -33,7 +34,6 @@ import androidx.compose.ui.unit.*
 import app.van.timetable.domain.*
 import app.van.timetable.ui.*
 import app.van.timetable.ui.nexio.*
-import com.haooz.softglass.GlassMaterialLevel
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import java.time.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -302,7 +302,18 @@ internal fun WeekGrid(
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(verticalScroll)) {
-                Box(Modifier.height(rowHeight * timeline.units).width(width)) {
+                Box(Modifier.height(rowHeight * timeline.units).width(width).drawWithCache {
+                    val inset = 2.dp.toPx()
+                    val cell = Size((dayWidth.toPx() - 2 * inset).coerceAtLeast(0f), (rowHeight.toPx() - 2 * inset).coerceAtLeast(0f))
+                    val corner = CornerRadius(8.dp.toPx())
+                    val tops = sections.map { rowHeight.toPx() * timeline.position(LocalTime.parse(it.start)) + inset }
+                    onDrawBehind {
+                        for (top in tops) for (day in 0 until days) {
+                            drawRoundRect(colors.inactive.copy(alpha = .55f),
+                                Offset(gutter.toPx() + dayWidth.toPx() * day + inset, top), cell, corner)
+                        }
+                    }
+                }) {
                     sections.forEach { n ->
                         val secStart = LocalTime.parse(n.start)
                         val secEnd = LocalTime.parse(n.end)
@@ -356,7 +367,7 @@ internal fun WeekGrid(
                                     if (compactAxis) 24.dp else 1.dp,
                                     rowHeight * (timeline.position(LocalTime.parse(endSec.end)) - timeline.position(LocalTime.parse(startSec.start))) - cardInsetY * 2,
                                 )
-                            val dropShape = ContinuousRoundedRectangle(p.cardCornerDp.coerceIn(0f, 28f).dp)
+                            val dropShape = ContinuousRoundedRectangle(9.dp)
                             Box(
                                 Modifier.offset {
                                     with(density) { IntOffset(targetX.roundToPx(), targetY.roundToPx()) }
@@ -390,7 +401,6 @@ internal fun WeekGrid(
                             inactive = entry.inactive,
                             hasWeekNote = !o.course.weekNotes[week].isNullOrBlank(),
                             p = p,
-                            pastel = p.cardStyle != "solid",
                             modifier = Modifier.offset(x = gutter + dayWidth * d + cardInsetX + cardWidth * item.lane, y = item.top + cardInsetY)
                                 // 只有正在被拖走的那张卡需要独立图层；其余卡片保持零图层，
                                 // 翻页时不会一屏挂十几层离屏合成。
@@ -449,26 +459,21 @@ private fun GridCard(
     inactive: Boolean,
     hasWeekNote: Boolean,
     p: Preferences,
-    /** 柔和卡片：浅色底 + 同色系文字，整块不加玻璃、不描边。 */
-    pastel: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val colors = LocalVan.current
-    val glassSurface = LocalVanSoftGlassSurface.current
-    val redrawSignal = LocalVanGlassRedrawSignal.current
-    val materialLevel = LocalVanMaterialLevel.current
     val density = LocalDensity.current
     val textScale = p.cardTextScale.coerceIn(0.75f, 1.4f)
-    val nameSize = (if (compact) 9f else if (width < 52.dp) 11f else if (pastel) 12.7f else 12f) * textScale
-    val subSize = (if (pastel) 11f else 9f) * textScale
+    val nameSize = (if (compact) 9f else if (width < 52.dp) 11f else 12f) * textScale
+    val subSize = 9.5f * textScale
     val nameStyle = LocalTextStyle.current.copy(
         fontSize = nameSize.sp, lineHeight = (nameSize * 1.18f).sp,
-        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        fontWeight = FontWeight.Bold, textAlign = TextAlign.Start,
     )
     val subStyle = LocalTextStyle.current.copy(
         fontSize = subSize.sp, lineHeight = (subSize * 1.2f).sp,
-        textAlign = TextAlign.Center,
+        textAlign = TextAlign.Start,
     )
     val textWidth = with(density) { (width - 6.dp).roundToPx().coerceAtLeast(1) }
     val contentHeight = with(density) { (height - if (compact) 0.dp else 6.dp).roundToPx().coerceAtLeast(0) }
@@ -476,7 +481,7 @@ private fun GridCard(
         textMeasurer.measure(text, style, maxLines = lines, overflow = TextOverflow.Ellipsis,
             constraints = Constraints(maxWidth = textWidth))
     val title = prefix + name
-    val location = if (pastel) "@$place" else place
+    val location = place
     // Reserve complete measured lines, including font padding. On short cards,
     // reduce optional metadata before it can squeeze another field to half a line.
     val firstTitleLine = measure(title, nameStyle, 1)
@@ -510,67 +515,21 @@ private fun GridCard(
             measure(title, nameStyle, lines).size.height <= titleHeight + remaining
         } ?: 1
     }
-    val textColor = when {
-        inactive -> colors.inactiveText
-        pastel -> {
-            val cardSurface = color.copy(alpha = PastelFillAlpha).compositeOver(colors.background)
-            Color(
-                CoursePalette.pastelTextArgb(
-                    color.toArgb().toLong() and 0xFFFFFFFFL,
-                    cardSurface.toArgb().toLong() and 0xFFFFFFFFL,
-                    colors.dark,
-                )
-            )
-        }
-        p.cardTextColorMode == "light" -> Color.White
-        p.cardTextColorMode == "dark" -> Color(0xFF142036)
-        else -> courseTextColor(color)
-    }
-    val corner = if (compact) 3.dp else p.cardCornerDp.coerceIn(0f, 28f).dp
-    val shape = remember(corner) { ContinuousRoundedRectangle(corner) }
-    val radiusPx = with(density) { corner.toPx() }
-    var cardOrigin by remember { mutableStateOf(Offset.Zero) }
-    val useStaticGlass =
-        !pastel && !inactive && !compact && glassSurface != null &&
-            materialLevel != GlassMaterialLevel.NONE
-    val fillAlpha = when {
-        inactive -> if (pastel) 0.14f else 0.85f
-        pastel -> PastelFillAlpha
-        materialLevel == GlassMaterialLevel.NONE -> 1f
-        else -> p.cardOpacity.coerceIn(0.25f, 1f)
-    }
-    val glassModifier = if (useStaticGlass) {
-        Modifier.onGloballyPositioned { cardOrigin = it.positionInRoot() }
-            .then(
-                glassSurface!!.modifier(
-                    density = density,
-                    origin = { cardOrigin },
-                    radiusPx = radiusPx,
-                    redraw = redrawSignal,
-                )
-            )
-            .background(color.copy(alpha = (p.cardTintStrength * fillAlpha).coerceIn(0.15f, 0.92f)))
-    } else {
-        Modifier.background(color.copy(alpha = fillAlpha))
-    }
-    val verticalArrangement = when (p.cardAlignment) {
-        "top" -> Arrangement.Top
-        "bottom" -> Arrangement.Bottom
-        else -> Arrangement.Center
-    }
+    val textColor = if (inactive) colors.inactiveText else courseTextColor(color)
+    val shape = ContinuousRoundedRectangle(if (compact) 3.dp else 9.dp)
     Box(
         modifier.width(width).height(height)
-            .clip(shape).then(glassModifier)
+            .clip(shape).background(color)
             .clickable(onClick = onClick)
     ) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = if (compact) 0.dp else 3.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = verticalArrangement,
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(title, color = textColor, style = nameStyle, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
-            if (placeLines > 0) Text(location, color = textColor.copy(alpha = if (pastel) 1f else 0.88f), style = subStyle, maxLines = placeLines, overflow = TextOverflow.Ellipsis)
-            if (showTeacher) Text(teacher, color = textColor.copy(alpha = if (pastel) 0.9f else 0.8f), style = subStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (placeLines > 0) Text(location, color = textColor.copy(alpha = 0.94f), style = subStyle, maxLines = placeLines, overflow = TextOverflow.Ellipsis)
+            if (showTeacher) Text(teacher, color = textColor.copy(alpha = 0.90f), style = subStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (hasWeekNote && !compact) {
             Text(

@@ -11,7 +11,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,23 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.van.timetable.domain.*
 import app.van.timetable.school.SchoolActivity
@@ -48,10 +34,6 @@ import app.van.timetable.ui.navigation.normalizeRoute
 import app.van.timetable.ui.navigation.vanRouteOf
 import app.van.timetable.ui.nexio.*
 import app.van.timetable.widget.*
-import com.haooz.softglass.GlassMaterialLevel
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.softglass.platform.isRenderEffectSupported
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import java.time.*
 import kotlinx.coroutines.*
@@ -203,206 +185,121 @@ fun ScheduleScreens(
             }
         }
     val c = LocalVan.current
-    val p = state.preferences
-    val materialLevel = LocalVanMaterialLevel.current
-    val mainBackdrop = rememberLayerBackdrop()
-    var wallpaperBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(p.wallpaperUri) {
-        wallpaperBitmap = WallpaperStore.loadImageBitmap(p.wallpaperUri)
-    }
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val screenWPx = with(density) { config.screenWidthDp.dp.toPx() }
-    val screenHPx = with(density) { config.screenHeightDp.dp.toPx() }
-    val cardGlassStyle = remember(p, c.dark) { p.toCardSoftGlassStyle(c.dark) }
-    val glassSurface =
-        if (materialLevel != GlassMaterialLevel.NONE) {
-            rememberVanSoftGlassSurface(
-                wallpaperBitmap = wallpaperBitmap,
-                wallpaperScale = 1f,
-                wallpaperOffset = Offset.Zero,
-                screenWidthPx = screenWPx,
-                screenHeightPx = screenHPx,
-                wallpaperBrightness = (p.wallpaperBrightness - 1f) * 50f,
-                style = cardGlassStyle,
-            )
-        } else null
-    CompositionLocalProvider(
-        LocalVanBackdrop provides mainBackdrop,
-        LocalVanSoftGlassSurface provides glassSurface,
-    ) {
-        Box(
-            Modifier.fillMaxSize()
-                .graphicsLayer {
-                    if (backProgress > 0f && route != VanRoute.Home) {
-                        val s = 1f - 0.08f * backProgress
-                        scaleX = s
-                        scaleY = s
-                        translationX = backProgress * 42f
-                        clip = true
-                        shape = ContinuousRoundedRectangle((backProgress * 28f).dp)
-                    }
-                }
-        ) {
-            Box(
-                Modifier.fillMaxSize()
-                    .then(
-                        if (materialLevel != GlassMaterialLevel.NONE) Modifier.layerBackdrop(mainBackdrop)
-                        else Modifier
-                    )
-                    .background(Brush.verticalGradient(listOf(c.top, c.background)))
-            ) {
-                wallpaperBitmap?.let { bmp ->
-                    val gain = p.wallpaperBrightness.coerceIn(0.3f, 1.4f)
-                    Image(
-                        bitmap = bmp,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = ColorFilter.colorMatrix(
-                            ColorMatrix(
-                                floatArrayOf(
-                                    gain, 0f, 0f, 0f, 0f,
-                                    0f, gain, 0f, 0f, 0f,
-                                    0f, 0f, gain, 0f, 0f,
-                                    0f, 0f, 0f, 1f, 0f,
-                                )
-                            )
-                        ),
-                        modifier =
-                            Modifier.fillMaxSize().let { m ->
-                                if (p.wallpaperBlurDp > 0.5f && isRenderEffectSupported()) {
-                                    m.blur(p.wallpaperBlurDp.dp)
-                                } else m
-                            },
-                    )
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                if (backProgress > 0f && route != VanRoute.Home) {
+                    val s = 1f - 0.08f * backProgress
+                    scaleX = s
+                    scaleY = s
+                    translationX = backProgress * 42f
+                    clip = true
+                    shape = ContinuousRoundedRectangle((backProgress * 28f).dp)
                 }
             }
-            Scaffold(
-                containerColor = Color.Transparent,
-                topBar = {
-                        ProgressiveBlurTopBar(
-                            backdrop = mainBackdrop,
-                            tintColor = c.top,
-                            useFakeProgressiveBlur = !p.trueProgressiveBlur,
-                            useGradientMask = materialLevel == GlassMaterialLevel.NONE,
-                        ) {
-                            TopAppBar(
-                                title = { MotionText(route.title) },
-                                navigationIcon = {
-                                    IconButton(
-                                        onClick = {
-                                            (context as? ComponentActivity)
-                                                ?.onBackPressedDispatcher
-                                                ?.onBackPressed() ?: back()
-                                        }
-                                    ) {
-                                        Icon(Icons.Outlined.ArrowBack, "返回")
-                                    }
-                                },
-                                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                            )
-                        }
-                },
-            ) { insets ->
-                Box(Modifier.padding(insets).fillMaxSize()) {
-                    if (!state.ready) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    else {
-                        val importKey = when (route) {
-                            VanRoute.DocumentReview -> document?.id.orEmpty()
-                            VanRoute.ImportPreview -> imported?.schedules?.firstOrNull()?.id.orEmpty()
-                            VanRoute.ImportUpdate -> vm.importUpdateDraft?.id.orEmpty()
-                            else -> ""
-                        }
-                        val destination = VanDestination(route, displayed?.id, importKey, stack.size)
-                        AnimatedContent(
-                            targetState = destination,
-                            contentKey = { it.key },
-                            modifier = Modifier.fillMaxSize(),
-                            transitionSpec = {
-                                val detail =
-                                    initialState.route is VanRoute.CourseDetail ||
-                                        targetState.route is VanRoute.CourseDetail
-                                val direction = if (targetState.depth >= initialState.depth) 1 else -1
-                                val motion = if (detail) {
-                                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                                } else {
-                                    (fadeIn(tween(180)) + slideInHorizontally(
-                                        tween(260, easing = FastOutSlowInEasing),
-                                        initialOffsetX = { direction * minOf(it / 12, 64) },
-                                    )) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(
-                                        tween(260, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { -direction * minOf(it / 16, 48) },
-                                    ))
-                                }
-                                motion.using(null)
-                            },
-                            label = "screen-navigation",
-                        ) { screen ->
-                            CompositionLocalProvider(LocalDetailVisibility provides this) {
-                                screenStates.SaveableStateProvider(screen.key) {
-                                    VanNavHost(
-                                        VanNavHostEnv(
-                                            destination = screen,
-                                            state = state,
-                                            vm = vm,
-                                            now = now,
-                                            imported = imported,
-                                            warnings = warnings,
-                                            document = document,
-                                            openTimetable = openTimetable,
-                                            initialDate = initialDate,
-                                            launchSequence = launchSequence,
-                                            nav = ::nav,
-                                            back = ::back,
-                                            onSelectSchedule = { id ->
-                                                viewedScheduleId = null
-                                                vm.prefs { it.copy(activeScheduleId = id) }
-                                            },
-                                            onUpdateSchedule = { vm.save(it) },
-                                            onPickFile = { pick.launch(arrayOf("*/*")) },
-                                            onSchoolEntry = { url ->
-                                                schoolLauncher.launch(
-                                                    Intent(context, SchoolActivity::class.java)
-                                                        .putExtra("url", url)
-                                                )
-                                            },
-                                            onExportBackup = {
-                                                if (state.schedules.isNotEmpty())
-                                                    export.launch("智理课程-${LocalDate.now()}.van.json")
-                                                else message = "还没有课表可备份"
-                                            },
-                                            onRestoreSnapshot = {
-                                                vm.work {
-                                                    vm.importData.value = vm.store.readBackupSnapshot()
-                                                    vm.importWarnings.value =
-                                                        listOf("这是上一次覆盖课表前的本机快照")
-                                                    withContext(Dispatchers.Main) { nav("preview") }
-                                                }
-                                            },
-                                            onImportApplied = {
-                                                vm.importUpdateDraft = null
-                                                vm.documentSource.value = null
-                                                vm.documentDrafts.clear()
-                                                stack.clear()
-                                                route = VanRoute.ScheduleList
-                                            },
-                                        )
+    ) {
+        Scaffold(
+            containerColor = c.background,
+            topBar = { CoursePageHeader(route.title, ::back) },
+        ) { insets ->
+            Box(Modifier.padding(insets).fillMaxSize()) {
+                if (!state.ready) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                else {
+                    val importKey = when (route) {
+                        VanRoute.DocumentReview -> document?.id.orEmpty()
+                        VanRoute.ImportPreview -> imported?.schedules?.firstOrNull()?.id.orEmpty()
+                        VanRoute.ImportUpdate -> vm.importUpdateDraft?.id.orEmpty()
+                        else -> ""
+                    }
+                    val destination = VanDestination(route, displayed?.id, importKey, stack.size)
+                    AnimatedContent(
+                        targetState = destination,
+                        contentKey = { it.key },
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val detail =
+                                initialState.route is VanRoute.CourseDetail ||
+                                    targetState.route is VanRoute.CourseDetail
+                            val direction = if (targetState.depth >= initialState.depth) 1 else -1
+                            val motion = if (detail) {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                            } else {
+                                (fadeIn(tween(180)) + slideInHorizontally(
+                                    tween(260, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { direction * minOf(it / 12, 64) },
+                                )) togetherWith (fadeOut(tween(120)) + slideOutHorizontally(
+                                    tween(260, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { -direction * minOf(it / 16, 48) },
+                                ))
+                            }
+                            motion.using(null)
+                        },
+                        label = "screen-navigation",
+                    ) { screen ->
+                        CompositionLocalProvider(LocalDetailVisibility provides this) {
+                            screenStates.SaveableStateProvider(screen.key) {
+                                VanNavHost(
+                                    VanNavHostEnv(
+                                        destination = screen,
+                                        state = state,
+                                        vm = vm,
+                                        now = now,
+                                        imported = imported,
+                                        warnings = warnings,
+                                        document = document,
+                                        openTimetable = openTimetable,
+                                        initialDate = initialDate,
+                                        launchSequence = launchSequence,
+                                        nav = ::nav,
+                                        back = ::back,
+                                        onSelectSchedule = { id ->
+                                            viewedScheduleId = null
+                                            vm.prefs { it.copy(activeScheduleId = id) }
+                                        },
+                                        onUpdateSchedule = { vm.save(it) },
+                                        onPickFile = { pick.launch(arrayOf("*/*")) },
+                                        onSchoolEntry = { url ->
+                                            schoolLauncher.launch(
+                                                Intent(context, SchoolActivity::class.java)
+                                                    .putExtra("url", url)
+                                            )
+                                        },
+                                        onExportBackup = {
+                                            if (state.schedules.isNotEmpty())
+                                                export.launch("智理课程-${LocalDate.now()}.van.json")
+                                            else message = "还没有课表可备份"
+                                        },
+                                        onRestoreSnapshot = {
+                                            vm.work {
+                                                vm.importData.value = vm.store.readBackupSnapshot()
+                                                vm.importWarnings.value =
+                                                    listOf("这是上一次覆盖课表前的本机快照")
+                                                withContext(Dispatchers.Main) { nav("preview") }
+                                            }
+                                        },
+                                        onImportApplied = {
+                                            vm.importUpdateDraft = null
+                                            vm.documentSource.value = null
+                                            vm.documentDrafts.clear()
+                                            stack.clear()
+                                            route = VanRoute.ScheduleList
+                                        },
                                     )
-                                }
+                                )
                             }
                         }
                     }
-                    if (busy)
-                        Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                            if (importProgress.isNotBlank())
-                                Text(
-                                    importProgress,
-                                    Modifier.background(c.surface).fillMaxWidth().padding(8.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                        }
                 }
+                if (busy)
+                    Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (importProgress.isNotBlank())
+                            Text(
+                                importProgress,
+                                Modifier.background(c.surface).fillMaxWidth().padding(8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                    }
             }
         }
     }

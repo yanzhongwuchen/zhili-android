@@ -98,6 +98,19 @@ public class Home extends Activity {
             File staged=null;
             try{
                 JSONObject p=new JSONObject(raw);
+                if(op.equals("settingsDocument")){
+                    String name=switch(p.getString("id")){
+                        case "guide" -> "settings-guide.md";
+                        case "release" -> "release-notes.md";
+                        default -> throw new IllegalArgumentException("未知说明");
+                    };
+                    try(Reader reader=new InputStreamReader(getAssets().open(name),StandardCharsets.UTF_8)){
+                        StringBuilder source=new StringBuilder();
+                        char[] buffer=new char[2048];int n;
+                        while((n=reader.read(buffer))!=-1)source.append(buffer,0,n);
+                        return response.put("value",source.toString()).toString();
+                    }
+                }
                 if(op.equals("export")){
                     staged=File.createTempFile("archive-",".tmp",getCacheDir());
                     try(Writer out=new OutputStreamWriter(new FileOutputStream(staged),StandardCharsets.UTF_8)){out.write(p.getString("text"));}
@@ -225,6 +238,13 @@ public class Home extends Activity {
                 if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&& !getPreferences(0).getBoolean("asked",false)){
                     getPreferences(0).edit().putBoolean("asked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},8);
                 }else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));break;
+            case "openDocumentLink":{
+                java.net.URI url=new java.net.URI(p.getString("url"));
+                if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))
+                    ||url.getHost()==null||url.getRawUserInfo()!=null)throw new IllegalArgumentException("链接地址无效");
+                startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url.toASCIIString())).addCategory(Intent.CATEGORY_BROWSABLE));
+                break;
+            }
             case "exact":if(Build.VERSION.SDK_INT>=31)startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));break;
             case "file":{
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");

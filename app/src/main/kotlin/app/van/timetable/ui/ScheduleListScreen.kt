@@ -1,43 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package app.van.timetable.ui
 
-import android.Manifest
-import android.app.AlarmManager
 import android.content.*
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.van.timetable.domain.*
-import app.van.timetable.system.Scheduler
-import app.van.timetable.ui.nexio.WallpaperStore
-import app.van.timetable.ui.nexio.toCardSoftGlassStyle
-import app.van.timetable.ui.nexio.vanSoftGlassBackdrop
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.haooz.softglass.platform.isRenderEffectSupported
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import kotlin.math.roundToInt
 
 @Composable
 fun ScheduleList(state: VanState, vm: VanViewModel, nav: (String) -> Unit) {
@@ -48,44 +22,48 @@ fun ScheduleList(state: VanState, vm: VanViewModel, nav: (String) -> Unit) {
     var nextName by remember { mutableStateOf("") }
     var semesterError by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Button(onClick = { nav("newSchedule") }, modifier = Modifier.fillMaxWidth()) {
-            Text("新建课表")
-        }
-        OutlinedButton(onClick = { nav("import") }, modifier = Modifier.fillMaxWidth()) {
-            Text("导入新课表")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { nav("newSchedule") }, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium) {
+                Text("新建课表")
+            }
+            OutlinedButton(onClick = { nav("import") }, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium) {
+                Text("导入新课表")
+            }
         }
         state.schedules.forEachIndexed { idx, s ->
             Panel {
-                Text(s.name, fontWeight = FontWeight.Bold)
-                Muted("${s.courses.size}门 · ${s.source} · ${s.week1Monday} 起 ${s.maxWeeks}周")
-                if (s.id == state.preferences.activeScheduleId)
-                    Text("已启用 · 提醒和小组件使用此表", color = LocalVan.current.blue)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = { vm.prefs { it.copy(activeScheduleId = s.id) } }) {
-                        Text("启用")
+                var expanded by remember(s.id) { mutableStateOf(false) }
+                val active = s.id == state.preferences.activeScheduleId
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(s.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Box {
+                        IconButton(onClick = { expanded = true }) { Icon(Icons.Outlined.MoreHoriz, "更多课表操作") }
+                        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                            fun act(block: () -> Unit) { expanded = false; block() }
+                            if (!active) DropdownMenuItem(text = { Text("启用") }, onClick = { act { vm.prefs { it.copy(activeScheduleId = s.id) } } })
+                            if (idx > 0) DropdownMenuItem(text = { Text("上移") }, onClick = { act { vm.moveSchedule(s.id, -1) } })
+                            if (idx < state.schedules.lastIndex) DropdownMenuItem(text = { Text("下移") }, onClick = { act { vm.moveSchedule(s.id, 1) } })
+                            DropdownMenuItem(text = { Text("开启新学期") }, onClick = { act {
+                                nextMonday = mondayNow().toString()
+                                nextWeeks = s.maxWeeks.toString()
+                                nextName = s.name
+                                semesterError = ""
+                                newSemesterTarget = s
+                            } })
+                            DropdownMenuItem(text = { Text("复制") }, onClick = { act { vm.save(Importers.freshCopy(s, "${s.name}副本")) } })
+                            DropdownMenuItem(text = { Text("分享") }, onClick = { act { nav("share:${s.id}") } })
+                            DropdownMenuItem(text = { Text("删除", color = MaterialTheme.colorScheme.error) }, onClick = { act { delete = s } })
+                        }
                     }
-                    TextButton(onClick = { nav("schedule:${s.id}") }) { Text("设置") }
-                    if (idx > 0) {
-                        TextButton(onClick = { vm.moveSchedule(s.id, -1) }) { Text("上移") }
-                    }
-                    if (idx < state.schedules.lastIndex) {
-                        TextButton(onClick = { vm.moveSchedule(s.id, 1) }) { Text("下移") }
-                    }
-                    TextButton(onClick = {
-                        nextMonday = mondayNow().toString()
-                        nextWeeks = s.maxWeeks.toString()
-                        nextName = s.name
-                        semesterError = ""
-                        newSemesterTarget = s
-                    }) { Text("开启新学期") }
-                    TextButton(onClick = { vm.save(Importers.freshCopy(s, "${s.name}副本")) }) {
-                        Text("复制")
-                    }
-                    TextButton(onClick = { nav("share:${s.id}") }) { Text("分享") }
-                    TextButton(onClick = { delete = s }) { Text("删除") }
+                }
+                Muted("${s.courses.size} 门课程 · ${s.source} · ${s.week1Monday} 起 · ${s.maxWeeks} 周")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (active) Text("已启用", color = LocalVan.current.blue, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { nav("schedule:${s.id}") }) { Text("课表设置") }
                 }
             }
         }

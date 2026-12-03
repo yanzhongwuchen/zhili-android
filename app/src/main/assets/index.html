@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="android.css"><title>智理</title></head>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="android.css"><link rel="stylesheet" href="settings.css"><title>智理</title></head>
 <body>
     <div class="views-container">
 
@@ -64,17 +64,33 @@
         <div class="segmented">
           <button id="seg-timetable" class="seg-btn" data-a="mode" data-id="week">周安排</button>
           <button id="seg-timeline" class="seg-btn" data-a="mode" data-id="day">单日安排</button>
+          <button class="seg-btn" data-a="mode" data-id="tasks">待办</button>
         </div>
         <div id="missingSchedule" class="card pad" hidden>组件绑定的课表已不存在。 <button class="link" data-a="activeSchedule">查看当前课表</button></div>
         <div class="week-nav">
           <button class="week-nav-btn" data-a="shift" data-id="-1" aria-label="上一周">‹ 上周</button>
-          <button class="week-nav-btn" id="weekLabel" data-a="agendaToday" title="回到今天"></button>
+          <button type="button" class="week-nav-btn agenda-return" data-a="agendaToday">
+            <span id="weekLabel"></span>
+            <span id="agendaReturnLabel">回到本周</span>
+          </button>
           <button class="week-nav-btn" data-a="shift" data-id="1" aria-label="下一周">下周 ›</button>
         </div>
         <div id="calTimetablePane"></div>
         <div id="calTimelinePane">
           <div class="day-strip" id="dayStrip"></div>
           <div id="timelineList"></div>
+        </div>
+        <div id="agendaTasksPane" hidden>
+          <div class="task-range-controls" role="group" aria-label="待办日期范围">
+            <button class="cat-chip" data-a="taskRange" data-id="week">本周</button>
+            <button class="cat-chip" data-a="taskRange" data-id="month">本月</button>
+            <button class="cat-chip" data-a="taskRange" data-id="custom" aria-haspopup="dialog">自选时段</button>
+          </div>
+          <div class="card task-list-card">
+            <div class="task-range-summary"><span id="taskDates"></span><span id="taskCount"></span></div>
+            <div id="rangeTaskList"></div>
+            <button id="moreRangeTasks" class="link" data-a="moreRangeTasks" hidden>查看更多待办</button>
+          </div>
         </div>
       </section>
 
@@ -142,7 +158,7 @@
         <div class="page-header">
           <div>
             <div class="page-title">设置</div>
-            <div class="page-subtitle">模块定制 · BYOK 模型 · 提醒与小组件</div>
+            <div class="page-subtitle">模型、提醒与本机数据</div>
           </div>
         </div>
         <div id="settingsContainer"></div>
@@ -157,5 +173,8 @@
 <button type="button" class="sheet-handle" data-a="close" aria-label="关闭"></button>
 <h2 class="sheet-title" id="sheetTitle"></h2><div id="sheetBody"></div><footer id="sheetFoot"></footer>
 </form></dialog>
+<dialog id="settingsChoice" class="sheet choice-sheet" aria-labelledby="choiceTitle">
+<button type="button" class="sheet-handle" aria-label="关闭选项"></button><h2 id="choiceTitle" class="sheet-title"></h2>
+<div id="choiceBody"></div></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js"></script><script src="views.js"></script><script src="forms.js"></script><script src="panels.js"></script></body></html>
+<script src="vendor/markdown-it.min.js"></script><script src="app.js"></script><script src="views.js"></script><script src="forms.js"></script><script src="range-tasks.js"></script><script src="panels.js"></script><script src="documents.js"></script><script src="settings-controls.js"></script></body></html>

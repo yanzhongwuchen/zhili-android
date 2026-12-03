@@ -19,10 +19,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ImportEntry(selectFile: () -> Unit, nav: (String) -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("先检查，再保存。", style = MaterialTheme.typography.headlineMedium)
         Action("选择本地课表文件", "PDF、Excel、课表图片、WakeUp、CSV和van课表备份", selectFile)
         Action("从教务系统获取", "用户在学校网页中自行登录") { nav("school") }
         Action("AI 识别上课通知", "智理对话 · 粘贴通知后核对课程草稿") { nav("aiNotice") }
@@ -41,10 +40,9 @@ fun SchoolEntry(p: Preferences, vm: VanViewModel, open: (String) -> Unit, select
     var address by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("导入自己的课表", style = MaterialTheme.typography.headlineSmall)
         Field(
             address,
             {
@@ -124,7 +122,7 @@ fun ImportPreview(
             .also(Validation::requireValid)
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (backup.schedules.size > 1)

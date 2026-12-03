@@ -66,12 +66,15 @@ function modal(title,body,foot,save){
  $('#sheetTitle').textContent=title;
  $('#sheetBody').innerHTML=body;
  $('#sheetFoot').innerHTML=foot||'';
+ closeChoice();
+ prepareSheetChoices();
  submitSheet=save||null;
  if(replacing)sheet.querySelector('.sheet-handle').focus({preventScroll:true});
  else {sheet.inert=false;sheet.showModal();}
  sheet.scrollTop=0;
 }
 function closeSheet(){
+ closeChoice();
  if(sheet.open){sheet.close();sheet.inert=true;}
 }
 sheet.addEventListener('close',()=>{
@@ -81,7 +84,7 @@ sheet.addEventListener('close',()=>{
    if(secret)secret.value='';
  }
 });
-function goBack(){if(sheet.open){closeSheet();return true}if(tab!=='today'){nav('today');return true}return false}
+function goBack(){if(closeChoice())return true;if(sheet.open){closeSheet();return true}if(tab!=='today'){nav('today');return true}return false}
 function openTarget(id,chat){refresh();if(chat){replyTarget=id;nav('chat');$('#input').focus()}else if(byId(id))detail(id)}
 function source(mid){
  closeSheet();
@@ -120,7 +123,12 @@ function action(act,id=''){
  case 'agendaToday':weekOffset=0;selectedWeekday=(day().getDay()+6)%7;draw();break;
  case 'activeSchedule':agendaSchedule='';draw();break;
  case 'agendaDay':calendarMode='day';selectedWeekday=Number(id);draw();break;
- case 'newAgenda':editor({kind:'task',category:'生活',title:'',detail:'',planDate:ymd(day(weekOffset*7-(day().getDay()+6)%7+selectedWeekday))});break;
+ case 'newAgenda':{
+   const planDate=calendarMode==='tasks'?newRangeTaskDate():ymd(day(weekOffset*7-(day().getDay()+6)%7+selectedWeekday));
+   editor({kind:'task',category:'生活',title:'',detail:'',planDate});break;
+ }
+ case 'taskRange':chooseTaskRange(id);break;
+ case 'moreRangeTasks':rangeTaskLimit+=rangeTaskPage;renderRangeTasks();break;
  case 'archiveCourse':api('openTimetable',{item:Number(id)});break;
  case 'chat':closeSheet();nav('chat');$('#input').focus();break;
  case 'detail':{
@@ -171,4 +179,8 @@ $('#input').addEventListener('keydown',e=>{
 });
 sheet.addEventListener('click',e=>{if(e.target===sheet){const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeSheet()}});
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>draw());
-setInterval(()=>{if(!document.hidden&&!sheet.open&&tab==='today')refresh()},60000);
+setInterval(()=>{
+ if(document.hidden||sheet.open)return;
+ if(tab==='today')refresh();
+ else if(tab==='course'&&calendarMode==='tasks'&&$('#taskDates').dataset.today!==todayKey())renderRangeTasks();
+},60000);

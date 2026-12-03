@@ -1,70 +1,79 @@
 'use strict';
 
-function setting(title,sub,action,id='',on=null,value='配置 ›'){
+function setting(title,sub,action,id='',on=null,value='配置 ›',formatted=false){
  const switchOn=on!==null;
+ const description=formatted?documentRenderer.renderInline(sub):esc(sub);
  const control=switchOn?`<span class="toggle ${on?'on':''}"></span>`:`<span class="settings-val">${esc(value)}</span>`;
- return `<button class="settings-item clickable bare" data-a="${action}" data-id="${esc(id)}" ${switchOn?`role="switch" aria-checked="${on}"`:''}><span class="setting-copy"><b>${esc(title)}</b><span class="settings-sub">${esc(sub)}</span></span>${control}</button>`;
+ return `<button type="button" class="settings-item clickable bare" data-a="${action}" data-id="${esc(id)}" ${switchOn?`role="switch" aria-checked="${on}"`:''}><span class="setting-copy"><b>${esc(title)}</b><span class="settings-sub">${description}</span></span>${control}</button>`;
 }
 function settings(){
  const o=S.options;
  const group=(title,rows)=>`<div class="settings-group-title">${title}</div><div class="settings-card">${rows.join('')}</div>`;
- const profile=`<div class="settings-profile"><div class="avatar-circle">智</div><div class="profile-copy"><strong>个人空间（本机保存）</strong><div class="settings-sub">📱 ${S.items.length} 条记录 · 数据保存在此设备</div></div>${btn('导出数据','export','','mini-pill-btn defer')}</div>`;
- return profile+group('功能模块定制（按需开关）',[
-   setting('📚 首页显示今日课程','在「今日看板」中展示当天课程卡片与周次','switch','homeCourse',!!o.homeCourse),
-   setting('📅 导航栏显示「日程」','在底部查看课程、日程和待办截止时间','switch','navSchedule',o.navSchedule!==false),
+ const profile=`<div class="settings-profile"><div class="avatar-circle">智</div><div class="profile-copy"><strong>个人空间（本机保存）</strong><div class="settings-sub">${S.items.length} 条记录 · 数据保存在此设备</div></div>${btn('导出数据','export','','mini-pill-btn defer')}</div>`;
+ return profile+group('首页与日程',[
+   setting('首页显示今日课程','在「今日看板」中展示当天课程卡片与周次','switch','homeCourse',!!o.homeCourse),
+   setting('导航栏显示「日程」','在底部查看课程、日程和待办截止时间','switch','navSchedule',o.navSchedule!==false),
    setting('打开日程','查看本周或单日安排','nav','course',null,'打开 ›'),
    setting('课程工具','课程列表、导入、调停课和作息','scheduleTools','',null,'打开 ›'),
-   setting('🔥 习惯打卡模块','在今日看板中显示每日习惯与连续天数','switch','habits',o.habits!==false),
-   setting('🗓️ 添加至手机系统日历','选择一条日程，打开系统日历保存','calendarItems','',null,'选择 ›')
- ])+group('AI 模型与 BYOK 路由（自填 API Key）',[
-   setting('文本对话 & 自动整理模型',S.text.configured?S.text.model+' · '+(S.text.active?'已启用':'已停用'):'选择服务商并配置文本模型','profile','text'),
-   setting('识图 & 截图/文档视觉模型',S.vision.configured?S.vision.model+' · '+(S.vision.active?'已启用':'已停用'):'配置支持图片输入的模型','profile','vision'),
+   setting('习惯打卡模块','在今日看板中显示每日习惯与连续天数','switch','habits',o.habits!==false),
+   setting('添加至手机系统日历','选择一条日程，打开系统日历保存','calendarItems','',null,'选择 ›')
+ ])+group('AI 模型',[
+   setting('对话附上日程和课表','向本轮模型发送相关日期的课程、节次时间、日程和待办摘要','switch','modelSchedule',!!o.modelSchedule),
+   setting('文本对话与自动整理',S.text.configured?S.text.model+' · '+(S.text.active?'已启用':'已停用'):'选择服务商并配置文本模型','profile','text'),
+   setting('图片与文档识别',S.vision.configured?S.vision.model+' · '+(S.vision.active?'已启用':'已停用'):'配置支持图片输入的模型','profile','vision'),
    setting('整理卡片触发方式','控制 AI 何时弹出半自动确认卡片','reviewMode','',null,o.reviewMode==='batch'?'批量整理 ›':'实时卡片 + 批量整理 ›')
- ])+group('AI 人设与提醒策略',[
-   setting('默认 AI 人设与 Prompt',(o.persona||'高效秘书')+' · 支持自定义语气','persona','',null,'编辑 ›'),
-   setting('🌙 晚间 AI 轻量复盘','自动汇总今日未完成事项，询问顺延或拆解','reviewOptions','',null,o.review?(o.reviewTime||'21:30')+' ›':'未开启 ›'),
-   setting('🔕 免打扰时段','免打扰期间跳过复盘通知','reviewOptions','',null,o.quiet?'已开启 ›':'未开启 ›'),
+ ])+group('人设与提醒',[
+   setting('默认人设与提示词',(o.persona||'高效秘书')+' · 支持自定义语气','persona','',null,'编辑 ›'),
+   setting('晚间 AI 轻量复盘','自动汇总今日未完成事项，询问顺延或拆解','reviewOptions','',null,o.review?(o.reviewTime||'21:30')+' ›':'未开启 ›'),
+   setting('免打扰时段','免打扰期间跳过复盘通知','reviewOptions','',null,o.quiet?'已开启 ›':'未开启 ›'),
    setting('系统通知','到期时由 Android 投递事项提醒','permission','',null,S.notifications?'已允许 ›':'去开启 ›'),
    setting('准时提醒','查看系统精确闹钟权限','exact','',null,S.exact?'已允许 ›':'去授权 ›'),
    setting('现在复盘','查看待处理事项，安排明天','reviewPanel','',null,'查看 ›')
  ])+group('外观与桌面小组件',[
-   setting('🌓 深浅色外观模式','设置浅色、深色或跟随系统','theme','',null,(lastTheme?'深色':'浅色')+' ›'),
-   setting('📱 桌面小组件','添加事项、习惯、快捷记录和课表组件','widget','',null,'选择 ›')
+   setting('界面外观','设置浅色、深色或跟随系统','theme','',null,(lastTheme?'深色':'浅色')+' ›'),
+   setting('桌面小组件','添加事项、习惯、快捷记录和课表组件','widget','',null,'选择 ›')
  ])+group('数据备份与导出',[
-   setting('换机备份','保存对话、归档、分类、打卡和全部课表','backupAll'),
+   setting('换机备份','将对话、归档、打卡和课表保存为本地 `.zip` 文件','backupAll','',null,'备份 ›',true),
    setting('恢复换机备份','选择本地备份，核对数量后替换设备数据','restoreAll'),
-   setting('⬇ 导出归档（Markdown）','生成 .md 文件，兼容 Obsidian / Notion','export','md',null,'导出 ›'),
-   setting('⬇ 导出归档（CSV 表格）','可用 Excel / Numbers 直接打开统计','export','csv',null,'导出 ›'),
+   setting('导出归档（Markdown）','生成 `.md` 文件，可在 Obsidian 或 Notion 阅读','export','md',null,'导出 ›',true),
+   setting('导出归档（CSV 表格）','可用 Excel / Numbers 直接打开统计','export','csv',null,'导出 ›'),
    setting('自定义分类','新增、排序或修改分类颜色','categories','',null,'管理 ›')
  ])+group('关于与版本更新',[
-   `<button class="settings-item bare about-row" data-a="about"><img src="brand.png" alt=""><span class="setting-copy"><b>关于智理 AI</b><span class="settings-sub">当前版本 v${esc(S.version)}（Build ${esc(S.build)}）</span></span><span class="settings-val">详情 ›</span></button>`,
+   `<button type="button" class="settings-item bare about-row" data-a="about"><img src="brand.png" alt=""><span class="setting-copy"><b>关于智理 AI</b><span class="settings-sub">当前版本 v${esc(S.version)}（Build ${esc(S.build)}）</span></span><span class="settings-val">详情 ›</span></button>`,
+   setting('设置说明','模型、提醒与数据迁移','settingsDoc','guide',null,'查看 ›'),
+   setting('本版更新','查看已安装版本的更新公告','settingsDoc','release',null,'查看 ›'),
    setting('检查更新','查看正式版，选择 GitHub 或镜像源','updates','',null,'打开 ›')
  ]);
 }
-function updatePanel(){
- const initial=api('updateState');
+function updatePanel(readState=()=>api('updateState')){
+ const initial=readState();
  const queryChoices={auto:'GitHub 优先，镜像备用',mirror:'镜像优先，GitHub 备用',github:'仅 GitHub'};
  const downloadChoices={'gh-proxy.com':'gh-proxy.com 优先','ghfast.top':'ghfast.top 优先',GitHub:'仅 GitHub'};
  modal('检查更新',field('版本查询源',select('query',queryChoices,initial.query))
    +field('安装包下载源',select('download',downloadChoices,initial.download))
-   +'<p class="hint" role="status" id="updateMessage"></p><p id="releaseNotes" style="white-space:pre-wrap" hidden></p>',
+   +'<p class="hint" role="status" id="updateMessage"></p><section id="releaseNotes" class="document-card" hidden><h3 class="document-label"></h3><div class="document-body"></div></section>',
    '<button type="button" class="secondary" id="checkUpdate">检查更新</button>'
    +'<button type="button" class="primary-btn" id="applyUpdate" hidden></button>');
  const form=$('#sheetForm'),message=$('#updateMessage'),notes=$('#releaseNotes');
  const check=$('#checkUpdate'),apply=$('#applyUpdate');
- let timer,phase;
+ let timer,phase,shownNotes;
  function render(){
    clearTimeout(timer);
    if(!sheet.open||!message.isConnected)return;
-   const s=api('updateState');phase=s.phase;
+   const s=readState();phase=s.phase;
    const working=phase==='checking'||phase==='downloading';
    form.elements.query.disabled=working;form.elements.download.disabled=working;
    check.disabled=working;apply.hidden=phase!=='available'&&phase!=='ready';
    apply.textContent=phase==='ready'?'安装更新':'下载更新';
    const text=s.message||('当前版本 '+S.version+'。点「检查更新」查询最新正式版。');
    if(message.textContent!==text)message.textContent=text;
-   if(notes.textContent!==s.notes)notes.textContent=s.notes;
-   notes.hidden=!s.notes;
+   notes.querySelector('.document-label').textContent=s.version?'正式版 '+s.version+' 更新公告':'更新公告';
+   if(shownNotes!==s.notes){
+     shownNotes=s.notes;
+     notes.querySelector('.document-body').innerHTML=markdownDocument(s.notes);
+   }
+   notes.hidden=!s.notes?.trim();
+   syncSheetChoices();
    if(working)timer=setTimeout(render,500);
  }
  form.elements.query.onchange=form.elements.download.onchange=()=>{
@@ -76,6 +85,7 @@ function updatePanel(){
 }
 function viewAction(act,id){
  switch(act){
+ case 'settingsDoc':settingsDocument(id);break;
  case 'updates':updatePanel();break;
  case 'quickTheme':prefs({theme:lastTheme?'light':'dark'});break;
  case 'day':selectedWeekday=Number(id);renderCalendar();break;
@@ -103,7 +113,7 @@ function viewAction(act,id){
    const events=S.items.filter(i=>i.kind==='event'&&moment(i));
    modal('添加到系统日历',events.length?events.map(i=>setting(i.title,timeLabel(i),'calendar',i.id,null,'添加 ›')).join(''):empty('暂无设定了日期的日程'));break;
  }
- case 'about':modal('关于智理 AI',`<div class="about-brand"><img src="brand.png" alt=""><strong>智理 v${esc(S.version)}</strong></div><p class="hint">对话与归档保存在本机。启用模型后，近期对话、相关记录和选定附件会发往所配置的服务商。</p>`,btn('完成','close','','primary-btn'));break;
+ case 'about':modal('关于智理 AI',`<div class="about-brand"><img src="brand.png" alt=""><strong>智理 v${esc(S.version)}</strong></div>${markdownDocument('对话与归档保存在**此设备**。启用模型后，近期对话、相关记录和选定附件会发送给所配置的服务商。')}`,btn('完成','close','','primary-btn'));break;
  case 'widget':widgetCatalog();break;
  case 'widgetPreview':widgetGallery();break;
  case 'pinWidget':notify(api('pinWidget',{provider:id}));break;
@@ -147,7 +157,7 @@ function widgetGallery(){
  }else if(widgetSize==='small'){
    const one=widgetVariant?`${btn('💬','chat','','bare widget-quick')}<div><b>快捷跟 AI 说</b><div class="w-muted">记待办 / 存灵感 / 识图</div></div>`:`<div>${title('⏰ 下一项安排')}${nextBlock}</div>`;
    const two=widgetVariant?`${title('✅ 今日进度',pct+'%')}<strong class="w-progress">${tasks.filter(i=>i.done).length}/${tasks.length}</strong><progress max="100" value="${pct}"></progress>`:
-   `${title('🔥 习惯打卡',progress)}<div>${habits.slice(0,3).map(i=>btn((habitDone(i)?'✅ ':'⭕ ')+i.title,'widgetToggle',i.id,'bare w-todo-line')).join('')}</div>`;
+   `${title('习惯打卡',progress)}<div>${habits.slice(0,3).map(i=>btn((habitDone(i)?'✅ ':'⭕ ')+i.title,'widgetToggle',i.id,'bare w-todo-line')).join('')}</div>`;
    body=`<div class="w-small-grid">${card(one,'w-square')}${card(two,'w-square')}</div>`;
  }else if(widgetSize==='medium'){
    if(widgetVariant===0){
@@ -163,13 +173,13 @@ function widgetGallery(){
    const board=(S.options.homeCourse||S.options.navSchedule!==false)?readOverview(day(),1):null;
    const courses=S.options.homeCourse||S.options.navSchedule!==false?(board?(board.rows||[]):S.items.filter(i=>courseOn(i,day()))).slice(0,2):[];
    const focus=courses.length?`<div class="w-small-grid">${courses.map(i=>`<div class="w-inset"><small>${esc(i.clock||courseSlot(i))} · ${esc(i.location||'')}</small><b>${esc(i.title)}</b></div>`).join('')}</div>`:`<div class="w-inset">${title('今日专注重点')}${nextBlock}</div>`;
-   body=card(title('☀️ 今日总览 · '+shortDate)+focus+title('✅ 今日待办')+taskLines(tasks.slice(0,3))+`<div class="w-heading"><b>🔥 习惯 ${progress}</b>${btn('💬 快捷跟 AI 说','chat','','w-tab')}</div>`);
+   body=card(title('☀️ 今日总览 · '+shortDate)+focus+title('✅ 今日待办')+taskLines(tasks.slice(0,3))+`<div class="w-heading"><b>习惯 ${progress}</b>${btn('💬 快捷跟 AI 说','chat','','w-tab')}</div>`);
  }else{
    const idea=S.items.find(i=>i.kind==='idea'),check=S.items.find(i=>i.kind==='checklist');
    body=card(title('📌 置顶清单 & 最近灵感')+`<div class="w-inset"><b>💡 ${esc(idea?.title||'最近灵感')}</b><div class="w-muted">${esc(idea?.detail||'暂无灵感')}</div></div>`+title('🛒 '+esc(check?.title||'清单'))+(check?.checks||[]).slice(0,3).map((c,n)=>btn((c.done?'☑️ ':'⬜ ')+c.text,'widgetCheck',check.id+','+n,'bare w-todo-line')).join(''));
  }
  const wallpaper=widgetSize==='lock'?'glass-bg':{dark:'dark-bg',morandi:'morandi-bg',glass:'glass-bg',light:''}[widgetSkin];
- modal('📱 桌面小组件样式库',choices(sizes,widgetSize,'widgetSize')+(variants[widgetSize].length>1?choices(variants[widgetSize],widgetVariant,'widgetVariant','样式：'):'')+(widgetSize==='lock'?'':choices(skins,widgetSkin,'widgetSkin'))+`<div class="widget-wallpaper ${wallpaper}">${body}</div><p class="widget-note">此处为样式预览。点下方按钮可查看本机支持添加的桌面组件。</p>`,btn('选择桌面组件','widget','','primary-btn'));
+ modal('桌面小组件样式库',choices(sizes,widgetSize,'widgetSize')+(variants[widgetSize].length>1?choices(variants[widgetSize],widgetVariant,'widgetVariant','样式：'):'')+(widgetSize==='lock'?'':choices(skins,widgetSkin,'widgetSkin'))+`<div class="widget-wallpaper ${wallpaper}">${body}</div><p class="widget-note">此处为样式预览。点下方按钮可查看本机支持添加的桌面组件。</p>`,btn('选择桌面组件','widget','','primary-btn'));
 }
 $('#personaSelect').addEventListener('change',e=>{
  const name=e.target.value;

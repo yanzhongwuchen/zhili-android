@@ -2,7 +2,9 @@ package app.shiyu.journal.audit;
 
 import android.app.Activity;
 import app.shiyu.journal.WidgetAudit;
+import app.van.timetable.widget.WidgetSettingsActivity;
 import app.shiyu.journal.TimetableAudit;
+import app.shiyu.journal.ScheduleChatAudit;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -107,6 +109,49 @@ public class DesignAudit extends Instrumentation {
         }
         throw new IOException("Missing control: "+label+" in "+owner);
     }
+    private void courseScreenshot(String name, boolean dark) throws Exception {
+        waitForIdleSync();
+        SystemClock.sleep(450);
+        Bitmap screen=getUiAutomation().takeScreenshot();
+        if(screen==null) throw new IOException("Missing screenshot");
+        try {
+            int matched=0;
+            int bg=android.graphics.Color.parseColor(dark?"#0d1117":"#f7f8fa");
+            for(int y=screen.getHeight()/12;y<screen.getHeight()*9/10;y+=8)
+                for(int x=0;x<screen.getWidth();x+=8) if(screen.getPixel(x,y)==bg) matched++;
+            if(matched<100) throw new IOException("Journal background missing on "+name+" ("+matched+")");
+            try(FileOutputStream out=new FileOutputStream(new File(directory,name+".png"))) {
+                screen.compress(Bitmap.CompressFormat.PNG,100,out);
+            }
+        } finally { screen.recycle(); }
+    }
+
+    private void verifyCourseStyle(boolean dark) throws Exception {
+        String mode=dark?"dark":"light";
+        js(app,"prefs({theme:'"+mode+"'});nav('course');action('scheduleTools');document.querySelector('[data-a=fullCourse][data-id=main]').click()");
+        onScreen("线性代数",false);
+        courseScreenshot("week-"+mode,dark);
+        onScreen("日课表",true);
+        onScreen("前一天",false);
+        courseScreenshot("day-"+mode,dark);
+        onScreen("周课表",true);
+        onScreen("线性代数",true);
+        onScreen("课程备注",false);
+        courseScreenshot("detail-"+mode,dark);
+        onScreen("返回",true);
+        onScreen("导入课表",true);
+        onScreen("选择本地课表文件",false);
+        courseScreenshot("import-"+mode,dark);
+        onScreen("返回",true);
+        onScreen("课表菜单",true);
+        onScreen("课表管理",true);
+        onScreen("新建课表",false);
+        courseScreenshot("manage-"+mode,dark);
+        onScreen("返回",true);
+        onScreen("返回",true);
+        ready(app,"document.visibilityState==='visible'");
+    }
+
     private void verifyTimetableSetup(app.shiyu.journal.Shiyu application)throws Exception{
         Intent open=new Intent(getTargetContext(),app.van.timetable.ai.AssistantActivity.class);
         Activity assistant=startActivitySync(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -142,6 +187,70 @@ public class DesignAudit extends Instrumentation {
             runOnMainSync(()->{app=findWeb(home.getWindow().getDecorView());frame=(FrameLayout)app.getParent();});
             ready(app,"typeof S!=='undefined'&&!!S.version");
             if(agenda!=null){
+                if(agenda.equals("schedule-chat")){
+                    result.putString("scheduleChat",ScheduleChatAudit.INSTANCE.run((app.shiyu.journal.Shiyu)home.getApplication(),this));
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("task-range")){
+                    result.putString("range",js(app,asset("task-range.js")));
+                    directory=new File(getTargetContext().getExternalFilesDir(null),"range-tasks");
+                    if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("No capture directory");
+                    shot(app,"task-list");
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("settings-md")){
+                    directory=new File(getTargetContext().getExternalFilesDir(null),"settings-1.2.7");
+                    if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("No capture directory");
+                    var prefs=getTargetContext().getSharedPreferences("zhili",0);
+                    String before=prefs.getString("options","{}");
+                    try {
+                        for(String mode:new String[]{"light","dark"}){
+                            js(app,"prefs({theme:'"+mode+"'});nav('settings')");
+                            shot(app,"settings-"+mode);
+                            js(app,"document.querySelector('[data-a=settingsDoc][data-id=guide]').click()");
+                            ready(app,"sheet.open && !!sheet.querySelector('.journal-md table td') && !!sheet.querySelector('.journal-md blockquote')");
+                            var linkFilter=new android.content.IntentFilter(Intent.ACTION_VIEW);
+                            linkFilter.addCategory(Intent.CATEGORY_BROWSABLE);
+                            linkFilter.addDataScheme("https");
+                            var linkMonitor=addMonitor(linkFilter,new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null),true);
+                            try {
+                                js(app,"sheet.querySelector('.journal-md a').click()");
+                                if(linkMonitor.getHits()!=1)throw new IOException("Markdown link did not launch browser");
+                            } finally {removeMonitor(linkMonitor);}
+                            shot(app,"guide-"+mode);
+                            js(app,"goBack();document.querySelector('[data-a=settingsDoc][data-id=release]').click()");
+                            ready(app,"sheet.open && !!sheet.querySelector('.journal-md li strong')");
+                            js(app,"goBack();"+asset("settings-md.js"));
+                            shot(app,"release-"+mode);
+                            js(app,"goBack()");
+                        }
+                        Intent widgetIntent=new Intent(getTargetContext(),WidgetSettingsActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,27120);
+                        Activity widget=startActivitySync(widgetIntent);
+                        try {
+                            onScreen("显示课表",false);
+                            courseScreenshot("widget-settings-dark",true);
+                        } finally {runOnMainSync(widget::finish);}
+                        var migration=new app.shiyu.journal.MigrationAudit(this,(app.shiyu.journal.Shiyu)home.getApplication());
+                        migration.checkTransferPreview();
+                    } finally {prefs.edit().putString("options",before).commit();}
+                    result.putString("settings","Markdown offline and remote fixtures, both themes, option sheets, form values and backup confirmation passed");
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("course-style")){
+                    directory=new File(getTargetContext().getExternalFilesDir(null),"style-1.2.6");
+                    if(!directory.isDirectory()&&!directory.mkdirs()) throw new IOException("No capture directory");
+                    var prefs=getTargetContext().getSharedPreferences("zhili",0);
+                    String before=prefs.getString("options","{}");
+                    try {
+                        TimetableAudit.withStyleSchedule((app.shiyu.journal.Shiyu)home.getApplication(),()->{
+                            try {verifyCourseStyle(false);verifyCourseStyle(true);}
+                            catch(Exception error){throw new IllegalStateException(error);}
+                        });
+                    } finally {prefs.edit().putString("options",before).commit();}
+                    result.putString("appearance","Week, day, course detail, import and management matched the journal in light and dark modes");
+                    finish(Activity.RESULT_OK,result);return;
+                }
                 if(agenda.equals("transfer-seed")){
                     ready(app,"S.version==='1.2.4' && S.items.length===0 && !S.text.active");
                     js(app,"""

@@ -42,7 +42,7 @@ fun DayAdjustments(s: Schedule, vm: VanViewModel) {
     var sourceWeek by rememberSaveable { mutableStateOf(targetWeek) }
     var sourceDay by rememberSaveable { mutableStateOf(targetDay) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,7 +185,7 @@ fun SingleAdjustment(
         mutableStateOf(LocalDate.parse(target).dayOfWeek.value.toString())
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Muted("原上课日期：$date。只影响这一次，其他周次保持原安排。")

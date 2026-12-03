@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package app.van.timetable.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -36,14 +37,10 @@ import java.time.ZoneId
 @Composable
 fun Welcome(vm: VanViewModel, nav: (String) -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Spacer(Modifier.height(30.dp))
-        Text("添加课程", fontSize = 36.sp, fontWeight = FontWeight.Bold)
-        Text("每一天，都有清楚的安排。", fontSize = 20.sp)
-        Muted("课程保存在本机 · 无广告 · 开源")
-        Spacer(Modifier.height(12.dp))
+        Muted("还没有课表。可以从文件导入，也可以手动添加课程。")
         Action("从 WakeUp 迁移", "备份和 CSV 本地导入") { nav("import") }
         Action("从教务系统导入", "输入教务系统地址，在学校网页中获取课程") { nav("school") }
         Action("手动创建课表", "设置学期、作息并添加课程") { nav("newSchedule") }
@@ -66,13 +63,8 @@ fun Courses(s: Schedule, now: Instant, nav: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "课程",
-                fontSize = 22.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
+            Text("${s.courses.size} 门课程", Modifier.weight(1f), color = LocalVan.current.muted,
+                style = MaterialTheme.typography.bodySmall)
             OutlinedButton(
                 onClick = { nav("notes") },
                 modifier = Modifier.testTag("all-course-notes-button"),
@@ -113,7 +105,8 @@ fun Courses(s: Schedule, now: Instant, nav: (String) -> Unit) {
                 // 具体细节点进详情页看。单卡从约 130dp 降到约 46dp。
                 Surface(
                     Modifier.fillMaxWidth().testTag("course-group-${c.id}").clickable { nav("detail:${c.id}") },
-                    shape = ContinuousRoundedRectangle(14.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, LocalVan.current.border),
                     color = LocalVan.current.surface,
                 ) {
                     Column(

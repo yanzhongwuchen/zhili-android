@@ -51,8 +51,8 @@ class AssistantActivity : ComponentActivity() {
         val upgraded = intent.getIntExtra("plannerVersion", 0) >= 1
         if (savedInstanceState == null && intent.getBooleanExtra("startInNotice", false)) assistant.select(Task.Notice)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
+            app.van.timetable.ui.JournalCourseTheme() {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     AssistantPage(assistant, agenda, upgraded, intent.getBooleanExtra("hasSchedule", false), zone, close = { finish() }) { result ->
                         setResult(RESULT_OK, result)
                         finish()

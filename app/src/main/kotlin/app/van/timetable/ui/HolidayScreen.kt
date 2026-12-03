@@ -30,7 +30,7 @@ fun HolidayScreen(s: Schedule, vm: VanViewModel) {
         error = ""
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Muted("设置当前课表的放假日期，包含开始和结束两天。期间的课程在课表中以灰色卡片保留，标记为放假；小组件和提醒会跳过这些课程。撤销假期即可恢复原安排。")

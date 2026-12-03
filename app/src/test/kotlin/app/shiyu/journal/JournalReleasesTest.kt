@@ -12,6 +12,13 @@ class JournalReleasesTest {
           "browser_download_url":"$repo/download/v$version/zhili-$version.apk"}]}
     """.trimIndent()
 
+    @Test fun githubMarkdownReachesSettingsVerbatim() {
+        val notes = "    preformatted\n\n- one\n  - two\n\n~~~html\n<p>sample</p>\n~~~\n"
+        val raw = release("1.2.7").replace("\"assets\"", "\"body\":\"" + notes.replace("\n", "\\n") + "\",\"assets\"")
+        val found = JournalReleases.latest("1.2.7", "github") { raw }
+        assertEquals(notes, found.release.notes)
+    }
+
     @Test fun officialFailureFallsBackToMirror() {
         val urls = mutableListOf<String>()
         val found = JournalReleases.latest("1.1.3", "auto") { url ->

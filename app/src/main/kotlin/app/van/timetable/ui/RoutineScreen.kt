@@ -61,7 +61,7 @@ fun Routines(s: Schedule, onSave: (Schedule) -> Unit) {
             error = ""
         }.onFailure { error = it.message.orEmpty() }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             s.routines.forEach { r -> FilterChip(selected == r.id, {

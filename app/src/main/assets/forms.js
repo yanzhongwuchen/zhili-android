@@ -146,7 +146,7 @@ function profile(role){
  base.oninput=()=>{invalidate(true);key.value='';model.value='';syncKey();};
  key.oninput=()=>invalidate(true);
  if(clearKey)clearKey.onchange=()=>{invalidate(true);key.value='';syncKey();};
- model.oninput=()=>{invalidate(false);list.value=model.value;};
+ model.oninput=()=>{invalidate(false);list.value=model.value;syncSheetChoices();};
  list.onchange=()=>{if(list.value){model.value=list.value;invalidate(false);}};
  function check(op){
    const args=values(new FormData(form));
@@ -170,6 +170,7 @@ function profile(role){
      choices.hidden=false;
      if(!model.value&&result.models.length===1)model.value=result.models[0];
      list.value=result.models.includes(model.value)?model.value:'';
+     syncSheetChoices();
      status.textContent='已读取 '+result.models.length+' 个模型。';
    }else status.textContent=result.message;
  });
@@ -233,7 +234,11 @@ function formAction(a,id){
  }
  case 'persona':{
  const presets={'高效秘书':'简洁、具体地提取行动和细节。','温暖陪伴':'用温柔和有耐心的语气回应。','严厉督促':'直接指出尚待落实的行动，语气坚定。','自定义':'使用我的自定义风格。'};
- modal('对话人设',field('人设',select('persona',Object.fromEntries(Object.keys(presets).map(k=>[k,k])),S.options.persona||'高效秘书'))+field('补充要求',area('custom',S.options.personaCustom||'')),saveButton('保存'),f=>{const name=f.get('persona'),custom=f.get('custom').trim();prefs({persona:name,personaCustom:custom,prompt:presets[name]+' '+custom});closeSheet()});break}
+ modal('对话人设',field('人设',select('persona',Object.fromEntries(Object.keys(presets).map(k=>[k,k])),S.options.persona||'高效秘书'))+field('补充要求',area('custom',S.options.personaCustom||''))+'<details class="prompt-preview"><summary>预览 Markdown</summary><div></div></details>',saveButton('保存'),f=>{const name=f.get('persona'),custom=f.get('custom').trim();prefs({persona:name,personaCustom:custom,prompt:presets[name]+' '+custom});closeSheet()});
+ const preview=$('.prompt-preview');
+ const render=()=>{if(preview.open)preview.querySelector('div').innerHTML=markdownDocument($('#sheetForm').elements.custom.value)};
+ preview.addEventListener('toggle',render);$('#sheetForm').elements.custom.addEventListener('input',render);
+ break}
  case 'calendar':{const i=byId(id);api('calendar',{title:i.title,location:i.location||'',at:moment(i),end:Date.parse(i.endAt)||0});break}
  case 'export':exportDialog(id);break;
  }}

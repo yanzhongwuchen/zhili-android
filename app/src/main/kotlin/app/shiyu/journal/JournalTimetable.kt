@@ -8,6 +8,7 @@ import app.van.timetable.data.JournalLink
 import app.van.timetable.domain.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -190,6 +191,49 @@ class JournalTimetable(private val app: Shiyu) {
         }
         return out.put("id",s.id).put("name",s.name).put("semester",s.week1Monday)
             .put("sections",JSONArray(CourseEngine.routine(s,from).sections.map { it.start })).put("rows",rows)
+    }
+
+    // Called on the conversation worker. A cold launch may precede the first Room emission.
+    private fun activeForChat(): Pair<Schedule,Preferences>? {
+        val (all,prefs)=state ?: runBlocking { withTimeoutOrNull(2000) { app.schedulePreferences.first() } } ?: return null
+        return all.firstOrNull { it.id==prefs.activeScheduleId }?.let { it to prefs }
+    }
+
+    fun localSectionAnswer(input: String,at: Long): String? {
+        if(input.length>120 || !ScheduleLanguage.singleTimeQuestion(input))return null
+        val range=ScheduleLanguage.sections(input) ?: return null
+        val s=activeForChat()?.first ?: return "暂时读不到当前课表。请在「日程 → 课程工具」选好课表并检查节次作息，再问我。"
+        val today=Instant.ofEpochMilli(at).atZone(ZoneId.of(s.zone)).toLocalDate()
+        val groups=ScheduleLanguage.dates(input,today,1).groupBy { date ->
+            ScheduleLanguage.timeRange(CourseEngine.routine(s,date),range) ?: "作息表未设置这些节次"
+        }
+        if(groups.isEmpty())return "请核对日期，我需要有效日期才能查询那天的节次作息。"
+        val label=if(range.first==range.last)"第${range.first}节" else "第${range.first}至${range.last}节"
+        return "按「${s.name}」的作息，"+groups.entries.joinToString("；") { (time,dates) ->
+            dates.joinToString("、") { if(it==today)"今天" else it.toString() }+"的"+label+"是 "+time
+        }+"。"
+    }
+
+    data class ChatContext(val summary: String,val sectionTimes: String)
+
+    fun chatContext(input: String,at: Long): ChatContext {
+        val instant=Instant.ofEpochMilli(at)
+        val zone=ZoneId.systemDefault()
+        val dates=ScheduleLanguage.dates(input,instant.atZone(zone).toLocalDate())
+        if(dates.isEmpty())return ChatContext("日期无法识别，请核对日期后再查。","")
+        val active=activeForChat()
+        val requested=ScheduleLanguage.sections(input)
+        var sectionTimes=""
+        val courses=if(active==null) "未读取到当前课表，不能确定节次时间或课程。" else {
+            val (s,prefs)=active
+            val days=ScheduleLanguage.dates(input,instant.atZone(ZoneId.of(s.zone)).toLocalDate())
+            if(requested!=null)sectionTimes=days.joinToString("\n") { day ->
+                val times=ScheduleLanguage.timeRange(CourseEngine.routine(s,day),requested) ?: "未设置"
+                "$day 第${requested.first}至${requested.last}节 $times（${s.zone}）"
+            }
+            courseFacts(s,prefs.globalDayOverrides,days,requested)
+        }
+        return ChatContext(courses+"\n"+journalAgenda(app.db,dates,zone),sectionTimes)
     }
 
     class WidgetLine(val due: Long, val title: String)

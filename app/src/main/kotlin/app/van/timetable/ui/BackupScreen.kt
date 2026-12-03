@@ -25,7 +25,7 @@ fun BackupScreen(
     onRestoreSnapshot: () -> Unit,
 ) {
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Action("导出完整备份", "包含全部课表、作息、调课和设置") { onExport() }

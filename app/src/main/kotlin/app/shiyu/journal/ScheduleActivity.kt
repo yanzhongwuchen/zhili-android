@@ -25,7 +25,7 @@ class ScheduleActivity : ComponentActivity() {
         setContent {
             val state by vm.state.collectAsStateWithLifecycle()
             val target = launchIntent ?: intent
-            VanTheme(state.preferences) {
+            JournalCourseTheme(state.preferences.fontScale) {
                 ScheduleScreens(
                     vm,
                     target.getStringExtra("courseId"),

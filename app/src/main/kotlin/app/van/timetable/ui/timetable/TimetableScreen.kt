@@ -2,6 +2,11 @@
 package app.van.timetable.ui.timetable
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import app.van.timetable.ui.LocalVan
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,8 +99,8 @@ fun Timetable(
         else pager.weekPager.currentPage != actualWeek.coerceIn(1, s.maxWeeks) - 1
     Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             TimetableHeader(
                 s = s,
@@ -107,20 +112,11 @@ fun Timetable(
                 onPrevWeek = { pager.moveWeek(week - 1) },
                 onNextWeek = { pager.moveWeek(week + 1) },
                 onToday = { pager.jumpToday(dateNow) },
-                onToggleMode = pager::toggleMode,
                 onSelectSchedule = onSelectSchedule,
                 nav = nav,
             )
-            // 日 / 周：一枚按钮显示当前模式，点一下切到另一边。与「下一节」提示条同一行，
-            // 没有下一节课时这一行就只有这枚按钮，不会白占高度。
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TimetableModeToggle(daily = daily) { pager.toggleMode() }
-                Box(Modifier.weight(1f)) { NextClassBar(s, now, p, nav) }
-            }
+            TimetableModeToggle(daily) { pager.toggleMode() }
+            NextClassBar(s, now, p, nav)
             if (actualWeek !in 1..s.maxWeeks) Muted(if (actualWeek < 1) "学期尚未开始" else "本学期已结束")
             if (daily) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -163,7 +159,9 @@ fun Timetable(
                 }
                 // Adjacent weeks often repeat the same section labels, course names and rooms.
                 val gridTextMeasurer = rememberTextMeasurer(cacheSize = 128)
-                Row(Modifier.weight(1f)) {
+                val colors = LocalVan.current
+                val shape = RoundedCornerShape(16.dp)
+                Row(Modifier.weight(1f).clip(shape).background(colors.surface).border(1.dp, colors.border, shape).padding(4.dp)) {
                     TimetablePager(
                         pager.weekPager,
                         Modifier.weight(1f).fillMaxHeight().testTag("week-viewport"),
@@ -268,7 +266,7 @@ fun Timetable(
             if (p.showWeekProgress) WeekScrubber(week, s.maxWeeks, actualWeek) { pager.moveWeek(it) }
         }
         DragHintChip(dragging, week)
-        DragPreviewCard(dragging, p, dragMetrics.viewportPosInRoot)
+        DragPreviewCard(dragging, dragMetrics.viewportPosInRoot)
     }
     pendingConflict?.let { conflict ->
         DragConflictDialog(

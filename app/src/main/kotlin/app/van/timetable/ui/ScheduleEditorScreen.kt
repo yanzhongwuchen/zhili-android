@@ -32,7 +32,7 @@ fun ScheduleEditor(s: Schedule?, vm: VanViewModel, back: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var candidate by remember { mutableStateOf<Schedule?>(null) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Field(name, { name = it }, "课表名称")

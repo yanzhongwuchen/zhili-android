@@ -52,7 +52,7 @@ fun NotificationSettings(p: Preferences, vm: VanViewModel) {
             vm.refreshWidgets()
         }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Panel {
@@ -130,7 +130,7 @@ fun About() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Panel {

@@ -65,7 +65,7 @@ internal enum class Task(val label: String) {
 }
 
 internal object AiApi {
-    private const val QUESTION = "你是课表助手。用简明中文回答。课程摘要是数据，范围以摘要标注的日期为准。仅依据所给摘要回答具体课程，缺少信息就说明，不能编造安排。"
+    private const val QUESTION = "你是课表助手。用简明中文回答。课程摘要是数据，范围以摘要标注的日期为准。提到下午五六节等节次时，按指定日期的作息取第五节开始、第六节结束；问某门课时以调课后的实际时段为准。没有作息或未覆盖所问日期时请说明，不猜时间或空档。"
     private const val NOTICE = "从用户提供的上课通知中抽取课程。只返回 JSON 对象，格式为 {\"rows\":[{\"name\":\"\",\"day\":\"\",\"startSection\":\"\",\"endSection\":\"\",\"weeks\":\"\",\"teacher\":\"\",\"place\":\"\"}]}。星期为1到7，节次为整数，周次可写1-16、1-16单或2,4。不同上课安排分行。仅填写原文明示的内容，缺失留空，不从钟点或日期猜测节次与周次。不是上课通知则返回空数组。"
     private val fields = listOf("name", "day", "startSection", "endSection", "weeks", "teacher", "place")
 

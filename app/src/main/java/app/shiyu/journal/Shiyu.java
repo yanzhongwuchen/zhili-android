@@ -96,7 +96,17 @@ public class Shiyu extends app.shiyu.journal.ScheduleApplication {
                 boolean visual=pictures!=null&&pictures.length()>0;
                 if(visual&&!vision.active())throw new IllegalArgumentException("请先配置并启用视觉模型");
                 job.phase(remote||visual?"正在等待模型回复":"正在本机整理");
-                Mind.Result result=(remote||visual)?Mind.ask(visual?vision:keys,db,prompt,turn,org.options().optString("prompt","高效秘书"),pictures,organize,job):Pocket.capture(prompt,turn,db);
+                JSONObject options=org.options();
+                String localAnswer=null;
+                if(!organize && files.length()==0 && ScheduleLanguage.INSTANCE.singleTimeQuestion(body)){
+                    var rows=db.recentThrough(turn,1);
+                    localAnswer=timetable.localSectionAnswer(body,rows.isEmpty()?System.currentTimeMillis():rows.get(0).at());
+                }
+                Mind.Result result;
+                if(localAnswer!=null)result=new Mind.Result(localAnswer,java.util.Collections.emptyList());
+                else if(remote||visual)result=Mind.ask(visual?vision:keys,db,prompt,turn,options.optString("prompt","高效秘书"),
+                        pictures,organize,job,options.optBoolean("modelSchedule")?timetable:null);
+                else result=Pocket.capture(prompt,turn,db);
                 main.post(()->{if(current==job)apply(turn,result);});
             } catch(Exception e) {
                 String problem=e instanceof SocketTimeoutException?"接口响应超时":e instanceof java.io.IOException && e.getMessage()!=null && e.getMessage().matches(".*(接口|密钥|权限|请求受限).*")?e.getMessage():"无法连接模型，请检查网络与接口设置";

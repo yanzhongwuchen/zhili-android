@@ -24,7 +24,7 @@ class NoticeOcrActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            Surface(Modifier.fillMaxSize()) {
+            app.van.timetable.ui.JournalCourseTheme {
                 Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()

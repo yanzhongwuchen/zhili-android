@@ -13,16 +13,8 @@ import app.van.timetable.domain.Preferences
 
 @Composable
 internal fun TimetableDisplay(p: Preferences, vm: VanViewModel) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Panel {
-            Text("主题")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((id, label) in listOf("system" to "系统", "light" to "浅色", "dark" to "深色")) {
-                    FilterChip(p.theme == id, { vm.prefs { it.copy(theme = id) } }, { Text(label) })
-                }
-            }
-        }
         Panel {
             Text("课表字号")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

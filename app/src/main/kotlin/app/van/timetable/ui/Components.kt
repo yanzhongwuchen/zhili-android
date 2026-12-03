@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package app.van.timetable.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,14 +18,32 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import java.time.*
 
 @Composable
+internal fun CoursePageHeader(title: String, back: () -> Unit) {
+    val c = LocalVan.current
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = back, modifier = Modifier.size(48.dp)) {
+            Surface(shape = RoundedCornerShape(10.dp), color = c.surface, border = BorderStroke(1.dp, c.border)) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", Modifier.padding(8.dp).size(18.dp), tint = c.text)
+            }
+        }
+        Text(title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall, color = c.text)
+    }
+}
+
+@Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier.fillMaxWidth(),
-        shape = ContinuousRoundedRectangle(20.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, LocalVan.current.border),
         color = LocalVan.current.surface,
     ) {
         Column(
-            Modifier.padding(18.dp),
+            Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )
@@ -51,7 +69,8 @@ fun Field(
         label = { Text(label) },
         modifier = modifier.fillMaxWidth(),
         singleLine = !multi,
-        shape = ContinuousRoundedRectangle(14.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = LocalVan.current.border, unfocusedContainerColor = LocalVan.current.surface, focusedContainerColor = LocalVan.current.surface),
     )
 }
 
@@ -69,16 +88,18 @@ fun Toggle(title: String, value: Boolean, onChange: (Boolean) -> Unit, descripti
 @Composable
 fun Action(title: String, description: String = "", onClick: () -> Unit) {
     Surface(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = ContinuousRoundedRectangle(16.dp),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, LocalVan.current.border),
         color = LocalVan.current.surface,
     ) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Medium)
                 if (description.isNotEmpty()) Muted(description)
             }
-            Text("›", fontSize = 24.sp, color = LocalVan.current.blue)
+            Text("›", fontSize = 20.sp, color = LocalVan.current.muted)
         }
     }
 }
@@ -119,7 +140,8 @@ fun SettingsGroup(title: String, rows: List<SettingRow>, onOpen: (String) -> Uni
         }
         Surface(
             Modifier.fillMaxWidth(),
-            shape = ContinuousRoundedRectangle(18.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, c.border),
             color = c.surface,
         ) {
             Column {
@@ -164,34 +186,18 @@ fun CourseRow(
     zone: ZoneId = ZoneId.of(DEFAULT_ZONE),
     conflict: Boolean = false,
     inactive: Boolean = false,
-    pastel: Boolean = true,
 ) {
     val c = LocalVan.current
     val current = !inactive && now >= o.startsAt(zone) && now < o.endsAt(zone)
     val courseColor = c.courseColor(o.course)
-    // 与周课表同一套：浅色底 + 同色系文字，放假/非本周用灰色
-    val surface =
-        when {
-            inactive -> c.inactive
-            pastel -> courseColor.copy(alpha = PastelFillAlpha).compositeOver(c.background)
-            else -> c.surface
-        }
-    val accent =
-        if (inactive) c.inactiveText
-        else if (pastel) {
-            Color(
-                CoursePalette.pastelTextArgb(
-                    courseColor.toArgb().toLong() and 0xFFFFFFFFL,
-                    surface.toArgb().toLong() and 0xFFFFFFFFL,
-                    c.dark,
-                )
-            )
-        } else courseColor
+    val accent = if (inactive) c.inactiveText else courseColor
     Surface(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = ContinuousRoundedRectangle(if (pastel) 14.dp else 16.dp),
-        color = surface,
-        contentColor = if (inactive) c.inactiveText else if (pastel) accent else c.text,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, c.border),
+        color = if (inactive) c.inactive else c.surface,
+        contentColor = if (inactive) c.inactiveText else c.text,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
@@ -210,13 +216,13 @@ fun CourseRow(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
-                    if (current) Text("正在上课", color = if (pastel) accent else c.blue, fontSize = 12.sp, lineHeight = 16.sp)
+                    if (current) Text("正在上课", color = c.blue, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 Text(
-                    o.place.ifBlank { "地点未填写" }.let { if (pastel) "@$it" else it },
+                    o.place.ifBlank { "地点未填写" },
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
-                    color = if (pastel) accent.copy(alpha = 0.9f) else c.muted,
+                    color = c.muted,
                 )
                 Text("${o.start}–${o.end}" + (if (conflict) " · 时间冲突" else ""), fontSize = 12.sp, lineHeight = 16.sp)
                 if (o.session.teacher.isNotBlank()) {
@@ -224,7 +230,7 @@ fun CourseRow(
                         o.session.teacher,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        color = if (pastel) accent.copy(alpha = 0.85f) else c.muted,
+                        color = c.muted,
                     )
                 }
             }

@@ -22,6 +22,15 @@ public final class ProfileFixture implements AutoCloseable {
     private final Thread worker;
     private final Map<String,Map<String,?>> previous=new HashMap<>();
     private volatile Throwable failure;
+    private volatile JSONArray scheduleRequest;
+    public String scheduleSummary() throws JSONException {
+        if(scheduleRequest==null)throw new AssertionError("no captured schedule query");
+        for(int n=0;n<scheduleRequest.length();n++){
+            String content=scheduleRequest.getJSONObject(n).optString("content");
+            if(content.startsWith("【本机日程摘要"))return content;
+        }
+        return null;
+    }
     public final String marker="接入验收"+System.nanoTime();
     private final String recoveredTitle="交项目报告"+marker;
     private final String reminderCommand="18秒后提醒我"+recoveredTitle;
@@ -119,6 +128,9 @@ public final class ProfileFixture implements AutoCloseable {
                                 throw new AssertionError("archive search included wrong context");
                             answer=new JSONObject().put("reply","已找到旧清单。"+marker)
                                 .put("items",new JSONArray().put(new JSONObject().put("kind","task").put("title","不可保存"))).toString();
+                        }else if(prompt instanceof String text && text.contains(marker+"问课")){
+                            scheduleRequest=messages;
+                            answer=new JSONObject().put("reply",marker+"核对完成").put("items",new JSONArray()).toString();
                         }else if((marker+"自定义归类").equals(prompt)){
                             if(!messages.getJSONObject(0).getString("content").contains(marker+"分类"))throw new AssertionError("empty category missing from prompt");
                             answer=new JSONObject().put("reply","已整理。").put("items",new JSONArray().put(new JSONObject()

@@ -62,20 +62,31 @@ public final class MigrationAudit {
         Arrays.sort(samples);
         return "1500 unique rows across 38 pages; 7 SQLite lookups median "+samples[3]+" us, max "+samples[6]+" us";
     }
-    private static Button button(View v,String label){
-        if(v instanceof Button b&&b.getText().toString().equals(label))return b;
-        if(v instanceof ViewGroup group)for(int i=0;i<group.getChildCount();i++){
-            Button b=button(group.getChildAt(i),label);if(b!=null)return b;
+    private void clickButton(String label)throws Exception{
+        long end=SystemClock.elapsedRealtime()+18000;
+        StringBuilder visible=new StringBuilder();
+        while(SystemClock.elapsedRealtime()<end){
+            visible.setLength(0);
+            var root=test.getUiAutomation().getRootInActiveWindow();
+            if(root!=null){
+                var nodes=new java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>();
+                nodes.add(root);
+                while(!nodes.isEmpty()){
+                    var node=nodes.removeFirst();
+                    if(node.isVisibleToUser()&&node.getText()!=null){
+                        visible.append(node.getText()).append(' ');
+                        if(label.contentEquals(node.getText())){
+                            for(var target=node;target!=null;target=target.getParent())
+                                if(target.isEnabled()&&target.isClickable()&&target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return;
+                        }
+                    }
+                    for(int i=0;i<node.getChildCount();i++){var child=node.getChild(i);if(child!=null)nodes.add(child);}
+                }
+            }
+            SystemClock.sleep(100);
         }
-        return null;
-    }
-    private void waitButton(Activity activity,String label)throws Exception{
-        long end=SystemClock.elapsedRealtime()+18000;boolean[] seen={false};
-        while(!seen[0]&&SystemClock.elapsedRealtime()<end){
-            test.runOnMainSync(()->{Button b=button(activity.getWindow().getDecorView(),label);if(b!=null&&b.isEnabled()){seen[0]=true;b.performClick();}});
-            if(!seen[0])SystemClock.sleep(80);
-        }
-        if(!seen[0])throw new AssertionError("missing transfer action "+label);
+        throw new AssertionError("Missing transfer action "+label+"; screen: "+visible);
+
     }
     public void picker(boolean restore)throws Exception{
         File file=backup();
@@ -85,20 +96,33 @@ public final class MigrationAudit {
         try{
             Activity activity=test.startActivitySync(new Intent(app,TransferActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restore",restore));
             if(restore){
-                waitButton(activity,"恢复到此设备");
-                android.app.UiAutomation ui=test.getUiAutomation();
-                long end=SystemClock.elapsedRealtime()+5000;boolean clicked=false;
-                while(!clicked&&SystemClock.elapsedRealtime()<end){
-                    var root=ui.getRootInActiveWindow();
-                    if(root!=null)for(var node:root.findAccessibilityNodeInfosByText("确认恢复"))
-                        if("确认恢复".contentEquals(node.getText()))clicked=node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
-                    if(!clicked)SystemClock.sleep(80);
-                }
-                if(!clicked)throw new AssertionError("restore confirmation missing");
+                clickButton("恢复到此设备");
+                clickButton("确认恢复");
             }
-            waitButton(activity,"完成");
+            clickButton("完成");
             if(monitor.getHits()!=1)throw new AssertionError("file picker not used");
         }finally{test.removeMonitor(monitor);}
+    }
+    public void checkTransferPreview()throws Exception{
+        File copy=File.createTempFile("style-preview-",".zip",app.getCacheDir());
+        try {
+            JournalTransfer.write(app,copy);
+            IntentFilter filter=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+            filter.addCategory(Intent.CATEGORY_OPENABLE);filter.addDataType("*/*");
+            var monitor=test.addMonitor(filter,new Instrumentation.ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.fromFile(copy))),true);
+            Activity preview=null;
+            try {
+                preview=test.startActivitySync(new Intent(app,TransferActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restore",true));
+                clickButton("恢复到此设备");
+                clickButton("取消");
+                clickButton("恢复到此设备");
+                clickButton("取消");
+                if(monitor.getHits()!=1)throw new AssertionError("picker flow");
+            } finally {
+                if(preview!=null)test.runOnMainSync(preview::finish);
+                test.removeMonitor(monitor);
+            }
+        } finally {copy.delete();}
     }
     public void brokenFile()throws Exception{
         File broken=File.createTempFile("broken-",".zip",app.getCacheDir());

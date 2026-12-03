@@ -148,17 +148,32 @@ function agendaBuckets(dates,board){
  return buckets;
 }
 function renderCalendar(){
+ const inWeek=calendarMode==='week',inTasks=calendarMode==='tasks';
+ for(const button of document.querySelectorAll('#view-course [data-a=mode]')){
+   const active=button.dataset.id===calendarMode;
+   button.classList.toggle('active',active);
+   button.setAttribute('aria-pressed',String(active));
+ }
+ $('#calTimetablePane').hidden=!inWeek;
+ $('#calTimelinePane').hidden=calendarMode!=='day';
+ $('#agendaTasksPane').hidden=!inTasks;
+ $('#view-course .week-nav').hidden=inTasks;
+ $('#view-course .page-subtitle').hidden=inTasks;
+ if(inTasks){
+   $('#missingSchedule').hidden=true;
+   renderRangeTasks();
+   return;
+ }
  const monday=weekOffset*7-(day().getDay()+6)%7,dates=weekdays.map((_,d)=>day(monday+d));
  const board=scheduleOverview(dates[0],7,agendaSchedule);
  const buckets=agendaBuckets(dates,board);
- const inWeek=calendarMode==='week';
  $('#missingSchedule').hidden=!board?.missingSchedule;
  $('#view-course .page-subtitle').textContent=board?.error||[board?.name,board?.semester?weekLabel(dates[0],board.semester):''].filter(Boolean).join(' · ');
- $('#weekLabel').textContent=(dates[0].getMonth()+1)+'月'+dates[0].getDate()+'日 – '+(dates[6].getMonth()+1)+'月'+dates[6].getDate()+'日';
- $('#calTimetablePane').hidden=!inWeek;$('#calTimelinePane').hidden=inWeek;
- for(const [id,active] of [['seg-timetable',inWeek],['seg-timeline',!inWeek]]){
-   const b=$('#'+id);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
- }
+ const monthDay=d=>(d.getMonth()+1)+'月'+d.getDate()+'日';
+ $('#weekLabel').textContent=inWeek
+   ? monthDay(dates[0])+' – '+monthDay(dates[6])
+   : monthDay(dates[selectedWeekday])+' · '+weekdays[selectedWeekday];
+ $('#agendaReturnLabel').textContent=inWeek?'回到本周':'回到本日';
  if(inWeek){
    const groups=buckets.map((rows,n)=>rows.length?'<section class="agenda-group">'+btn(weekdays[n]+' · '+(dates[n].getMonth()+1)+'月'+dates[n].getDate()+'日','agendaDay',n,'agenda-date')+rows.map(r=>r.html).join('')+'</section>':'').join('');
    updateMarkup($('#calTimetablePane'),groups||box(empty('本周暂无安排')));

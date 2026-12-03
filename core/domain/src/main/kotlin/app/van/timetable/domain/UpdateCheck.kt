@@ -56,7 +56,11 @@ object UpdateCheck {
      * 相比发布动态，这里多出安装包直链与 SHA-256，应用内更新靠它直接下载；
      * 解析失败返回 null，由调用方退回发布动态或发布页。
      */
-    fun parseLatestReleaseJson(raw: String, choose: (String, List<ApkAsset>) -> ApkAsset? = { _, assets -> pickApk(assets) }): AppRelease? {
+    fun parseLatestReleaseJson(raw: String, choose: (String, List<ApkAsset>) -> ApkAsset? = { _, assets -> pickApk(assets) }): AppRelease? =
+        parseLatestReleaseJson(raw, preserveMarkdown = false, choose = choose)
+
+    fun parseLatestReleaseJson(raw: String, preserveMarkdown: Boolean,
+                               choose: (String, List<ApkAsset>) -> ApkAsset?): AppRelease? {
         val dto =
             runCatching { json.decodeFromString<ApiRelease>(raw) }.getOrNull() ?: return null
         if (dto.draft || dto.prerelease) return null
@@ -69,7 +73,7 @@ object UpdateCheck {
             version = version,
             tag = tag,
             title = dto.name?.trim()?.takeIf { it.isNotBlank() } ?: "van课表 $version",
-            notes = releaseBodyText(dto.body),
+            notes = if (preserveMarkdown) dto.body.orEmpty() else releaseBodyText(dto.body),
             publishedAt = dto.publishedAt?.trim().orEmpty(),
             pageUrl = pageUrl,
             apk = choose(version,dto.assets.mapNotNull { it.toAsset() }),

@@ -31,7 +31,7 @@ internal object JournalReleases {
             try {
                 val mirror = source == MIRROR
                 val raw = read(if (mirror) "https://$MIRROR/$API" else API)
-                val release = UpdateCheck.parseLatestReleaseJson(raw) { version, assets ->
+                val release = UpdateCheck.parseLatestReleaseJson(raw, preserveMarkdown = true) { version, assets ->
                     val universal = "zhili-$version.apk"
                     val names = if (arm64) listOf("zhili-$version-arm64.apk", universal) else listOf(universal)
                     names.firstNotNullOfOrNull { name -> assets.firstOrNull { it.name==name && it.sha256!=null && (it.size?:0)>0 } }
@@ -111,8 +111,8 @@ class JournalUpdates(private val context: Context) {
                     UpdateCheck.isNewer(version, current) ->
                         State("available", "${found.source} · 发现智理 $version", found.release)
                     found.mirrorOnly ->
-                        State("idle", "镜像当前可见 $version，GitHub 暂未能确认最新版本。")
-                    else -> State("idle", "GitHub 最新正式版 $version，当前已安装 $current。")
+                        State("idle", "镜像当前可见 $version，GitHub 暂未能确认最新版本。", found.release)
+                    else -> State("idle", "GitHub 最新正式版 $version，当前已安装 $current。", found.release)
                 }
             } catch (e: Exception) { State("idle", e.localizedMessage ?: "查询失败，请重试") }
         }

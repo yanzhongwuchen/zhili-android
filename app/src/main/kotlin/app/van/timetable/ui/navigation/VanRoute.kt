@@ -90,7 +90,7 @@ sealed interface VanRoute {
 
     data object Appearance : VanRoute {
         override val key = "appearance"
-        override val title = "外观设置"
+        override val title = "排课视图设置"
     }
 
     data object Notifications : VanRoute {

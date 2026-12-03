@@ -40,7 +40,7 @@ class SchoolActivity : ComponentActivity() {
         setContent {
             var p by remember { mutableStateOf(Preferences()) }
             LaunchedEffect(Unit) { app.store.preferences.collect { p = it } }
-            VanTheme(p) {
+            JournalCourseTheme(p.fontScale) {
                 var address by remember { mutableStateOf(school.url) }
                 var message by remember { mutableStateOf(school.note) }
                 var busy by remember { mutableStateOf(false) }

@@ -46,7 +46,7 @@ internal fun AiAssistantScreen(schedule: Schedule?, prefs: Preferences, vm: VanV
                 .onFailure { message = "无法读取课程草稿，请重新识别。" }
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (schedule != null && schedule.id == launchedFor && plan.isNotEmpty()) {
             AssistantPlanReview(planKind, plan, schedule, prefs.globalDayOverrides, vm) { note ->
@@ -90,21 +90,7 @@ internal fun AiAssistantScreen(schedule: Schedule?, prefs: Preferences, vm: VanV
     }
 }
 
-private fun agendaForAssistant(s: Schedule, prefs: Preferences): String = buildString {
+private fun agendaForAssistant(s: Schedule, prefs: Preferences): String {
     val today = LocalDate.now(ZoneId.of(s.zone))
-    appendLine("今天是 $today，课表时区 ${s.zone}。以下列出含具体时间的课程。")
-    for (offset in 0L..6L) {
-        val date = today.plusDays(offset)
-        appendLine("$date 星期${"一二三四五六日"[date.dayOfWeek.value - 1]}")
-        val lessons = CourseEngine.resolveDay(s, date, prefs.globalDayOverrides)
-        if (lessons.isEmpty()) appendLine("无定时课程")
-        for (lesson in lessons) {
-            val line = "${lesson.start}–${lesson.end} ${lesson.course.name} ${lesson.place}"
-            if (length + line.length > 16000) {
-                appendLine("摘要已达上限，其余安排未附带。")
-                return@buildString
-            }
-            appendLine(line.trimEnd())
-        }
-    }
+    return app.shiyu.journal.courseFacts(s, prefs.globalDayOverrides, (0L..6L).map(today::plusDays))
 }

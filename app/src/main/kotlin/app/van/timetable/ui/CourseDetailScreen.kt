@@ -55,25 +55,18 @@ fun Detail(
             (originalDate == null || CourseEngine.originalDate(it) == originalDate)
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val cardColor = LocalVan.current.courseColor(c)
-        Surface(
-            modifier = Modifier.detailEntrance(),
-            color = cardColor, shape = RoundedCornerShape(24.dp),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(24.dp)) {
-                Text(
-                    c.name,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = courseTextColor(cardColor),
-                )
-                Text(
-                    "${c.kind}${if(c.credit.isNotBlank())" · ${c.credit}学分"else""}",
-                    color = courseTextColor(cardColor),
-                )
+        Panel(Modifier.detailEntrance()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.width(4.dp).height(40.dp).background(cardColor, RoundedCornerShape(3.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(c.name, style = MaterialTheme.typography.titleLarge)
+                    Muted(listOf(c.kind, c.credit.takeIf { it.isNotBlank() }?.let { "${it}学分" })
+                        .filterNot { it.isNullOrBlank() }.joinToString(" · "))
+                }
             }
         }
         Panel {

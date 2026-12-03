@@ -13,12 +13,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -36,14 +38,7 @@ import app.van.timetable.ui.LocalVan
 import app.van.timetable.ui.courseColor
 import app.van.timetable.ui.courseTextColor
 import app.van.timetable.ui.weekdays
-import app.van.timetable.ui.nexio.LocalVanBackdrop
-import app.van.timetable.ui.nexio.LocalVanMaterialLevel
-import app.van.timetable.ui.nexio.toCardSoftGlassStyle
-import app.van.timetable.ui.nexio.vanChromeGlass
-import app.van.timetable.ui.nexio.vanSoftGlassBackdrop
-import com.haooz.softglass.GlassMaterialLevel
 import com.haooz.softglass.shape.ContinuousCapsule
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -198,53 +193,20 @@ internal fun ReturnToWeekChip(
     }
 }
 
-/**
- * 课表页顶部的**单个**日/周切换按钮。
- *
- * 0.5.10 及以前，周课表 ↔ 日列表只有一个入口：顶栏「更多」菜单里的「切换为日列表」。
- * 那是两层深的下拉菜单，文案又叫「日列表」，多数人根本找不到，看起来就像没有日课表。
- * 0.5.11 – 0.5.13 改成「周 | 日」两格分段控件；但两格控件本身占宽度，且只有两个状态时
- * 一格是「当前、点了没反应」的死格，反而费解。现在收成一枚按钮：显示**当前**是周还是日，
- * 点一下切到另一边，旁边一个交换图标表明这是切换。
- */
 @Composable
-internal fun TimetableModeToggle(
-    daily: Boolean,
-    modifier: Modifier = Modifier,
-    onToggleMode: () -> Unit,
-) {
-    val colors = LocalVan.current
-    val current = if (daily) "日" else "周"
-    val other = if (daily) "周" else "日"
-    Row(
-        modifier
-            .testTag("mode-switch")
-            .heightIn(min = 30.dp)
-            .clip(ContinuousRoundedRectangle(10.dp))
-            .background(
-                colors.blue.copy(alpha = if (colors.dark) 0.24f else 0.14f),
-                ContinuousRoundedRectangle(10.dp),
-            )
-            .clickable(onClickLabel = "切换到$other 课表", onClick = onToggleMode)
-            .semantics { contentDescription = "当前$current 课表，点击切换到$other 课表" }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(
-            current,
-            color = colors.blue,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        Icon(
-            Icons.Outlined.SwapHoriz,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-            tint = colors.blue,
-        )
+internal fun TimetableModeToggle(daily: Boolean, onToggleMode: () -> Unit) {
+    val c = LocalVan.current
+    Row(Modifier.fillMaxWidth().testTag("mode-switch").background(c.inactive, RoundedCornerShape(12.dp))
+        .selectableGroup().padding(3.dp)) {
+        listOf(false to "周课表", true to "日课表").forEach { (day, label) ->
+            val selected = daily == day
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                .background(if (selected) c.surface else Color.Transparent)
+                .selectable(selected = selected, role = Role.Tab, onClick = { if (!selected) onToggleMode() })
+                .heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+                Text(label, color = if (selected) c.text else c.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+        }
     }
 }
 
@@ -252,8 +214,6 @@ internal fun TimetableModeToggle(
 @Composable
 internal fun BoxScope.DragHintChip(dragging: DraggingCourse?, week: Int) {
     val colors = LocalVan.current
-    val backdrop = LocalVanBackdrop.current
-    val materialLevel = LocalVanMaterialLevel.current
     AnimatedVisibility(
         visible = dragging != null,
         enter = fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.9f),
@@ -266,20 +226,7 @@ internal fun BoxScope.DragHintChip(dragging: DraggingCourse?, week: Int) {
                 if (d.fromWeek != week) "第${d.fromWeek}周 → 第${week}周 · ${weekdays[d.targetDay - 1]} ${d.targetStartSection}–${d.targetEndSection}节"
                 else "调至 ${weekdays[d.targetDay - 1]} ${d.targetStartSection}–${d.targetEndSection}节（拖向左右边缘可跨周）"
             Row(
-                Modifier.then(
-                    if (backdrop != null && materialLevel != GlassMaterialLevel.NONE) {
-                        Modifier.vanChromeGlass(
-                            backdrop = backdrop,
-                            shape = shape,
-                            level = materialLevel,
-                            isDark = colors.dark,
-                            fallbackColor = colors.blue.copy(alpha = 0.85f),
-                            tint = colors.blue,
-                        )
-                    } else {
-                        Modifier.background(colors.blue, shape)
-                    }
-                ).padding(horizontal = 16.dp, vertical = 7.dp),
+                Modifier.background(colors.blue, shape).padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -288,16 +235,14 @@ internal fun BoxScope.DragHintChip(dragging: DraggingCourse?, week: Int) {
     }
 }
 
-/** 跟随手指的课程卡副本：高光、玻璃与边框都按抓取点为中心。 */
+/** 跟随手指的课程卡副本：沿用课程颜色与圆角。 */
 @Composable
-internal fun DragPreviewCard(dragging: DraggingCourse?, p: Preferences, rootPos: Offset) {
+internal fun DragPreviewCard(dragging: DraggingCourse?, rootPos: Offset) {
     val d = dragging ?: return
     val colors = LocalVan.current
-    val backdrop = LocalVanBackdrop.current
-    val materialLevel = LocalVanMaterialLevel.current
     val density = LocalDensity.current
     val cardColor = colors.courseColor(d.occurrence.course)
-    val cardShape = ContinuousRoundedRectangle(p.cardCornerDp.coerceIn(0f, 28f).dp)
+    val cardShape = RoundedCornerShape(9.dp)
     val cardWidthDp = with(density) { d.widthPx.toDp() }
     val cardHeightDp = with(density) { d.heightPx.toDp() }
     val topLeftX = d.fingerInRoot.x - d.grabOffsetInCard.x - rootPos.x
@@ -309,40 +254,10 @@ internal fun DragPreviewCard(dragging: DraggingCourse?, p: Preferences, rootPos:
                 scaleX = 1.08f
                 scaleY = 1.08f
             }
-            .shadow(14.dp, cardShape)
-            .then(
-                if (backdrop != null && materialLevel != GlassMaterialLevel.NONE) {
-                    Modifier.vanSoftGlassBackdrop(
-                        backdrop = backdrop,
-                        shape = cardShape,
-                        style = p.toCardSoftGlassStyle(colors.dark, cardColor),
-                        radiusPx = p.cardCornerDp * 2.5f,
-                        keySuffix = "DragCard",
-                    )
-                } else {
-                    Modifier.background(cardColor.copy(alpha = 0.94f), cardShape)
-                }
-            )
-            .border(
-                1.5.dp,
-                Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.95f), cardColor.copy(alpha = 0.5f)),
-                    center = d.grabOffsetInCard,
-                    radius = maxOf(d.widthPx, d.heightPx),
-                ),
-                cardShape,
-            )
+            .shadow(4.dp, cardShape)
+            .background(cardColor, cardShape)
+            .border(1.dp, colors.blue, cardShape)
     ) {
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
-                    center = d.grabOffsetInCard,
-                    radius = maxOf(d.widthPx, d.heightPx) * 0.9f,
-                ),
-                cardShape,
-            )
-        )
         Column(
             Modifier.fillMaxSize().padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

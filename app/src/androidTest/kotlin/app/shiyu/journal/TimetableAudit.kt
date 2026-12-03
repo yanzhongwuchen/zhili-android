@@ -19,6 +19,24 @@ import java.time.*
 import java.time.temporal.TemporalAdjusters
 
 object TimetableAudit {
+    @JvmStatic fun withStyleSchedule(app: Shiyu, verify: Runnable) = runBlocking {
+        val previous = app.store.prefs().activeScheduleId
+        val monday = LocalDate.now(ZoneId.of(DEFAULT_ZONE)).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val titles = listOf("线性代数", "大学英语", "程序设计", "数据库原理", "实验物理")
+        val courses = titles.mapIndexed { i, name -> Course(name = name, color = i, reminder = false) }
+        val table = Schedule(name = "秋季学期", week1Monday = monday.toString(), courses = courses,
+            sessions = courses.mapIndexed { i, c -> CourseSession(courseId = c.id, day = i + 1,
+                startSection = 1 + i % 3 * 2, endSection = 2 + i % 3 * 2, place = "教学楼 ${201 + i}") })
+        try {
+            app.store.save(table)
+            app.store.updatePreferences { it.copy(activeScheduleId = table.id) }
+            verify.run()
+        } finally {
+            app.store.updatePreferences { it.copy(activeScheduleId = previous) }
+            app.store.delete(table.id)
+        }
+    }
+
     @JvmStatic fun widgetTomorrow(app: Shiyu): String = runBlocking {
         val zone = app.store.active()?.zone ?: DEFAULT_ZONE
         LocalDate.now(ZoneId.of(zone)).plusDays(1).toString()

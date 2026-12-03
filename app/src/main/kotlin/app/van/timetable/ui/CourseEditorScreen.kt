@@ -172,7 +172,7 @@ fun CourseEditor(
     var discard by remember { mutableStateOf(false) }
     BackHandler { discard = true }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (parent != null) Muted("关联课程：${parent.name}。请填写实际日期、时间和地点；实验课也可清空日期后按周次重复。")
@@ -185,7 +185,8 @@ fun CourseEditor(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LocalVan.current.tones.forEachIndexed { i, c ->
+            val tones = LocalVan.current.tones
+            tones.forEachIndexed { i, c ->
                 Box(
                     Modifier.size(40.dp)
                         .semantics { contentDescription = "课程颜色${i + 1}" }
@@ -196,8 +197,8 @@ fun CourseEditor(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (color == i && customColor == null)
-                        Text("✓", color = androidx.compose.ui.graphics.Color(0xFF142036))
+                    if (Math.floorMod(color, tones.size) == i && customColor == null)
+                        Text("✓", color = courseTextColor(c))
                 }
             }
         }

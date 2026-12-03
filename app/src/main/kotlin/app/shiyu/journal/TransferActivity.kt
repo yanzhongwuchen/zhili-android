@@ -1,18 +1,27 @@
 package app.shiyu.journal
 
-import android.app.AlertDialog
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.*
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.van.timetable.ui.CoursePageHeader
+import app.van.timetable.ui.JournalCourseTheme
+import app.van.timetable.ui.Panel
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,33 +104,40 @@ class TransferActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val title = if(restoreMode)"恢复换机备份" else "换机备份"
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val padding = (24*resources.displayMetrics.density).toInt()
-            setPadding(padding,padding+40,padding,padding)
-        }
-        column.addView(TextView(this).apply { text=title;textSize=24f })
-        column.addView(TextView(this).apply {
-            text="包含对话、归档、待确认卡、分类、打卡、课表和关联。模型密钥、外部附件原件和系统授权需在新设备单独配置。"
-            textSize=16f;setPadding(0,32,0,32)
-        })
-        val status = TextView(this)
-        val action = Button(this)
-        column.addView(status);column.addView(action)
-        setContentView(column)
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.status.collect { state ->
-            status.text=state.message
-            action.isEnabled=!state.busy
-            action.text=when { state.done->"完成";state.preview->"恢复到此设备";restoreMode->"选择备份文件";else->"选择保存位置" }
-            action.setOnClickListener {
-                when { state.done->finish()
-                    state.preview->AlertDialog.Builder(this@TransferActivity).setTitle("替换本机数据？")
-                        .setMessage(state.message+"\n本机现有对话、归档和课表将被替换。")
-                        .setNegativeButton("取消",null).setPositiveButton("确认恢复") { _,_->model.restore() }.show()
-                    else->pick()
+        enableEdgeToEdge()
+        setContent {
+            val state by model.status.collectAsStateWithLifecycle()
+            var confirm by rememberSaveable { mutableStateOf(false) }
+            JournalCourseTheme {
+                Scaffold(containerColor = MaterialTheme.colorScheme.background,
+                    topBar = { CoursePageHeader(title, ::finish) }) { insets ->
+                    Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Panel {
+                            Text(if (restoreMode) "从本地备份恢复" else "保存本地备份", style = MaterialTheme.typography.titleMedium)
+                            Text("包含对话、归档、待确认卡、分类、打卡、课表和关联。模型密钥、外部附件原件和系统授权需在新设备单独配置。")
+                        }
+                        if (state.message.isNotEmpty()) Panel {
+                            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(state.message)
+                        }
+                        Button(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                            enabled = !state.busy, onClick = {
+                                when { state.done -> finish(); state.preview -> confirm = true; else -> pick() }
+                            }) {
+                            Text(when { state.done -> "完成"; state.preview -> "恢复到此设备"; restoreMode -> "选择备份文件"; else -> "选择保存位置" })
+                        }
+                    }
                 }
+                if (confirm && state.preview) AlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text("替换本机数据？") },
+                    text = { Text(state.message + "\n本机现有对话、归档和课表将被替换。", Modifier.verticalScroll(rememberScrollState())) },
+                    dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } },
+                    confirmButton = { TextButton(onClick = { confirm = false; model.restore() }) { Text("确认恢复") } },
+                )
             }
-        } } }
+        }
         val name=savedInstanceState?.getString("preview")
         if(name!=null&&model.status.value==TransferStatus())model.reopen(name)
         if(savedInstanceState==null)pick()
