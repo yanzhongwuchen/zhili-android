@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 object ScheduleChatAudit {
-    fun run(app: Shiyu,instrumentation: android.app.Instrumentation): String = runBlocking {
+    fun run(app: Shiyu,instrumentation: android.app.Instrumentation,phone: Boolean): String = runBlocking {
         val previous=app.store.prefs()
         val options=app.org.options()
         val today=LocalDate.now()
@@ -63,6 +63,22 @@ object ScheduleChatAudit {
                 val data=checkNotNull(fixture.scheduleSummary())
                 for(value in listOf("13:27–15:07","14:09–15:19","验收调动课","实验室A","跨日实验","报告截止",next.toString()))check(value in data){value}
                 check("午夜已结束" !in data && "验收停开的课" !in data)
+                if(phone){
+                    val cal=CalendarFixture(instrumentation)
+                    try{
+                        cal.seed()
+                        val phoneQuestion="2027年2月6日有哪些日历安排？"+fixture.marker+"问课"
+                        app.org.options(JSONObject(options.toString()).put("modelSchedule",true).put("modelCalendar",true))
+                        check(send(phoneQuestion).contains(fixture.marker))
+                        val summary=checkNotNull(fixture.scheduleSummary())
+                        for(value in listOf("audit overnight","audit repeating","2027-02-06 至 2027-02-07 全天 · audit all day","春节假期"))check(value in summary){summary}
+                        for(value in listOf("audit midnight end","audit private location","audit private description"))check(value !in summary){summary}
+                        app.org.options(JSONObject(options.toString()).put("modelSchedule",true).put("modelCalendar",false))
+                        check(send(phoneQuestion).contains(fixture.marker))
+                        check("audit overnight" !in checkNotNull(fixture.scheduleSummary()))
+                        check(send("2027年春节放假几天？").contains("9天"))
+                    }finally{cal.close()}
+                }
                 app.org.options(JSONObject(options.toString()).put("modelSchedule",false))
                 check(send(question).contains(fixture.marker) && fixture.scheduleSummary()==null)
             } finally { fixture.close() }

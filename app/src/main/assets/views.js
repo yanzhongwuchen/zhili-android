@@ -244,6 +244,10 @@ function showEarlier(){
  if(anchor?.isConnected)main.scrollTop+=anchor.getBoundingClientRect().top-top;
 }
 function renderChat(pinToLatest=false){
+ const shared=!!S.options.modelSchedule;
+ const contextButton=$('#chatSchedule');
+ contextButton.textContent=shared?(S.options.modelCalendar && S.calendarGranted?'日程 + 手机日历':'日程 · 已开启'):'日程 · 关闭';
+ contextButton.setAttribute('aria-label','对话附上日程和课表，'+contextButton.textContent);
  const top=pinToLatest?0:main.scrollTop;
  const stick=pinToLatest||main.scrollHeight-top-main.clientHeight<70;
  $('#personaSelect').value=Object.keys(personas).find(k=>personas[k]===(S.options.persona||'高效秘书'))||'custom';

@@ -245,6 +245,7 @@ final class JournalTransfer {
             JSONObject h=header(zip);
             PortableCourses.apply(app,h.getJSONObject("courses"));
             h.getJSONObject("options").remove("modelSchedule");
+            h.getJSONObject("options").remove("modelCalendar");
             if(!app.org.prefs.edit().putString("options",h.getJSONObject("options").toString()).commit())throw new IOException("保存设置失败");
         }
         try(Cursor c=db.rawQuery("SELECT id FROM transfer_alarm",null)){while(c.moveToNext())Bells.cancel(app,c.getLong(0));}

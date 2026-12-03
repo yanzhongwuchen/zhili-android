@@ -19,6 +19,7 @@ function settings(){
    setting('添加至手机系统日历','选择一条日程，打开系统日历保存','calendarItems','',null,'选择 ›')
  ])+group('AI 模型',[
    setting('对话附上日程和课表','向本轮模型发送相关日期的课程、节次时间、日程和待办摘要','switch','modelSchedule',!!o.modelSchedule),
+   setting('同时附上手机日历','将可见日历事件的标题和时间附在对话中','chatSchedule','',null,o.modelSchedule&&o.modelCalendar&&S.calendarGranted?'已开启 ›':'未开启 ›'),
    setting('文本对话与自动整理',S.text.configured?S.text.model+' · '+(S.text.active?'已启用':'已停用'):'选择服务商并配置文本模型','profile','text'),
    setting('图片与文档识别',S.vision.configured?S.vision.model+' · '+(S.vision.active?'已启用':'已停用'):'配置支持图片输入的模型','profile','vision'),
    setting('整理卡片触发方式','控制 AI 何时弹出半自动确认卡片','reviewMode','',null,o.reviewMode==='batch'?'批量整理 ›':'实时卡片 + 批量整理 ›')

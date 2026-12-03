@@ -98,9 +98,11 @@ public class Shiyu extends app.shiyu.journal.ScheduleApplication {
                 job.phase(remote||visual?"正在等待模型回复":"正在本机整理");
                 JSONObject options=org.options();
                 String localAnswer=null;
-                if(!organize && files.length()==0 && ScheduleLanguage.INSTANCE.singleTimeQuestion(body)){
+                if(!organize && files.length()==0 && (ScheduleLanguage.INSTANCE.singleTimeQuestion(body) || PublicHolidays.INSTANCE.relevant(body))){
                     var rows=db.recentThrough(turn,1);
-                    localAnswer=timetable.localSectionAnswer(body,rows.isEmpty()?System.currentTimeMillis():rows.get(0).at());
+                    long at=rows.isEmpty()?System.currentTimeMillis():rows.get(0).at();
+                    localAnswer=PublicHolidays.INSTANCE.localAnswer(body,java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate());
+                    if(localAnswer==null)localAnswer=timetable.localSectionAnswer(body,at);
                 }
                 Mind.Result result;
                 if(localAnswer!=null)result=new Mind.Result(localAnswer,java.util.Collections.emptyList());

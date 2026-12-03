@@ -97,7 +97,7 @@ public class DesignAudit extends Instrumentation {
             while(!nodes.isEmpty()){
                 var node=nodes.removeFirst();
                 if(node.isVisibleToUser() && (String.valueOf(node.getText()).contains(label)||
-                        String.valueOf(node.getContentDescription()).contains(label))){
+                        String.valueOf(node.getContentDescription()).contains(label)||(label.startsWith(":id/") && String.valueOf(node.getViewIdResourceName()).endsWith(label)))){
                     if(!click)return;
                     for(var target=node;target!=null;target=target.getParent()){
                         if(target.isClickable() && target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return;
@@ -108,6 +108,26 @@ public class DesignAudit extends Instrumentation {
             SystemClock.sleep(120);
         }
         throw new IOException("Missing control: "+label+" in "+owner);
+    }
+    private void verifyCalendarEntry(Activity home)throws Exception{
+        var prefs=home.getSharedPreferences("zhili",0);
+        String options=prefs.getString("options","{}");
+        try {
+            js(app,"nav('chat');api('calendarSharing',{schedule:false,calendar:false});refresh();document.querySelector('#chatSchedule').click()");
+            ready(app,"sheet.open && !$('#shareSchedule').checked && $('#shareCalendar').disabled");
+            js(app,"$('#shareSchedule').click();$('#sheetForm button[type=submit]').click();nav('settings')");
+            ready(app,"document.querySelector('[data-id=modelSchedule]').getAttribute('aria-checked')==='true'");
+            js(app,"nav('chat');$('#chatSchedule').click();$('#shareCalendar').click();$('#sheetForm button[type=submit]').click()");
+            if(home.checkSelfPermission(android.Manifest.permission.READ_CALENDAR)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                onScreen(":id/permission_deny_button",true);
+                ready(app,"!S.options.modelCalendar && !S.calendarGranted");
+                js(app,"$('#chatSchedule').click();$('#shareCalendar').click();$('#sheetForm button[type=submit]').click()");
+                onScreen(":id/permission_allow_button",true);
+            }
+            ready(app,"S.options.modelCalendar && S.calendarGranted && $('#chatSchedule').textContent.includes('手机日历')");
+            js(app,"nav('settings');document.querySelector('[data-id=modelSchedule]').click();nav('chat')");
+            ready(app,"!S.options.modelSchedule && !S.options.modelCalendar && $('#chatSchedule').textContent.includes('关闭')");
+        }finally{prefs.edit().putString("options",options).commit();}
     }
     private void courseScreenshot(String name, boolean dark) throws Exception {
         waitForIdleSync();
@@ -187,8 +207,10 @@ public class DesignAudit extends Instrumentation {
             runOnMainSync(()->{app=findWeb(home.getWindow().getDecorView());frame=(FrameLayout)app.getParent();});
             ready(app,"typeof S!=='undefined'&&!!S.version");
             if(agenda!=null){
-                if(agenda.equals("schedule-chat")){
-                    result.putString("scheduleChat",ScheduleChatAudit.INSTANCE.run((app.shiyu.journal.Shiyu)home.getApplication(),this));
+                if(agenda.equals("schedule-chat") || agenda.equals("phone-calendar")){
+                    boolean phone=agenda.equals("phone-calendar");
+                    if(phone)verifyCalendarEntry(home);
+                    result.putString("scheduleChat",ScheduleChatAudit.INSTANCE.run((app.shiyu.journal.Shiyu)home.getApplication(),this,phone));
                     finish(Activity.RESULT_OK,result);return;
                 }
                 if(agenda.equals("task-range")){

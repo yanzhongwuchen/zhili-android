@@ -84,6 +84,21 @@ function courseDetail(i){
    '<div class="detail">'+md(i.detail)+'</div>'+sourcePill(i);
  modal("📚 课程详情",body+(S.nativeTimetable?btn("查看课程与调课","archiveCourse",i.id,"secondary"):""),btn("删除","delete",i.id,"danger")+btn("编辑课程","edit",i.id,"primary-btn"));
 }
+function chatSchedule(){
+ const options=S.options;
+ const controls='<div class="form-group"><div class="selectline"><input type="checkbox" name="schedule" id="shareSchedule"><label for="shareSchedule">对话附上日程和课表</label></div><p class="hint">向当前模型发送所问日期的课程、节次、日程和待办。</p></div>'
+   +'<div class="form-group"><div class="selectline"><input type="checkbox" name="calendar" id="shareCalendar"><label for="shareCalendar">同时附上手机日历</label></div><p class="hint">允许读取系统日历后，只附上可见事件的标题和时间。</p></div>';
+ modal('对话使用的日程',controls,btn('取消','close','','secondary')+saveButton('保存'),f=>{
+   const schedule=f.has('schedule'),calendar=schedule && f.has('calendar');
+   api('calendarSharing',{schedule,calendar});closeSheet();refresh();
+   if(!calendar || S.calendarGranted)notify('日程共享设置已保存');
+ });
+ const schedule=$('#shareSchedule'),calendar=$('#shareCalendar');
+ schedule.checked=!!options.modelSchedule;
+ calendar.checked=schedule.checked && !!options.modelCalendar && !!S.calendarGranted;
+ calendar.disabled=!schedule.checked;
+ schedule.addEventListener('change',()=>{calendar.disabled=!schedule.checked;});
+}
 function prefs(changes,msg){mutate('options',{options:{...S.options,...changes}},msg)}
 const providerBases={
  deepseek:{label:'DeepSeek',base:'https://api.deepseek.com'},
@@ -197,7 +212,8 @@ function formAction(a,id){
  case 'delete':{const i=byId(id);modal('删除记录',`<p>删除「${esc(i.title)}」并取消它的提醒？</p>`,btn('取消','close','','secondary')+saveButton('确认删除'),()=>{mutate('remove',{id:Number(id)},'已删除');closeSheet()});break}
  case 'profile':profile(id);break;
  case 'reviewMode':modal('整理卡片展示',field('展示方式',select('reviewMode',{live:'回复下方显示',batch:'整理后打开批量确认'},S.options.reviewMode||'live')),saveButton('保存'),f=>{prefs({reviewMode:f.get('reviewMode')});closeSheet()});break;
- case 'switch':prefs({[id]:['habits','navSchedule'].includes(id)?S.options[id]===false:!S.options[id]});break;
+ case 'chatSchedule':chatSchedule();break;
+ case 'switch':if(id==='modelSchedule'){mutate('calendarSharing',{schedule:!S.options.modelSchedule,calendar:false});break}prefs({[id]:['habits','navSchedule'].includes(id)?S.options[id]===false:!S.options[id]});break;
  case 'reviewOptions':{
  const o=S.options;
  modal('晚间复盘与免打扰',checkline('review','每天提醒我复盘',!!o.review)+field('复盘时间',input('reviewTime',o.reviewTime||'21:30','time','required'))+checkline('quiet','免打扰时段内跳过复盘通知',!!o.quiet)+group(field('免打扰开始',input('quietStart',o.quietStart||'23:00','time','required')),field('免打扰结束',input('quietEnd',o.quietEnd||'07:30','time','required'))),saveButton('保存'),f=>{mutate('reviewOptions',{options:{...o,review:f.has('review'),reviewTime:f.get('reviewTime'),quiet:f.has('quiet'),quietStart:f.get('quietStart'),quietEnd:f.get('quietEnd')}},'提醒策略已保存');closeSheet()});break;

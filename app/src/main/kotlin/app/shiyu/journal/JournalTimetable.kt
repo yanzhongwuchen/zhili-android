@@ -233,7 +233,17 @@ class JournalTimetable(private val app: Shiyu) {
             }
             courseFacts(s,prefs.globalDayOverrides,days,requested)
         }
-        return ChatContext(courses+"\n"+journalAgenda(app.db,dates,zone),sectionTimes)
+        val summary = buildString {
+            val holidays=PublicHolidays.nationalNotes(dates)
+            if (holidays.isNotEmpty()) appendLine(holidays)
+            appendLine(courses)
+            append(journalAgenda(app.db,dates,zone))
+            if (app.org.options().optBoolean("modelCalendar")) {
+                appendLine()
+                append(PhoneCalendar.summary(app,dates,zone))
+            }
+        }
+        return ChatContext(summary,sectionTimes)
     }
 
     class WidgetLine(val due: Long, val title: String)

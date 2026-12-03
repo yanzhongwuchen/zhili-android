@@ -27,7 +27,7 @@ internal object ScheduleLanguage {
     }
 
     fun calendarQuestion(text: String) = period.containsMatchIn(text) || calendarWords.containsMatchIn(text) ||
-        weekDay.containsMatchIn(text) || explicitDate.containsMatchIn(text) || relativeDays.keys.any(text::contains)
+        PublicHolidays.relevant(text) || "日历" in text || weekDay.containsMatchIn(text) || explicitDate.containsMatchIn(text) || relativeDays.keys.any(text::contains)
 
     fun dates(text: String,today: LocalDate,defaultDays: Int=7): List<LocalDate> {
         val result=sortedSetOf<LocalDate>()
@@ -64,7 +64,10 @@ internal object ScheduleLanguage {
             val start=today.withDayOfMonth(1).plusMonths(offsets[m.groupValues[1]]?:0)
             span(start,start.lengthOfMonth())
         }
-        if(result.isEmpty()&&!hasExplicitDate)span(today,defaultDays)
+        if (result.isEmpty() && !hasExplicitDate) {
+            PublicHolidays.dates(text,today)?.let { return it.take(62) }
+            span(today,defaultDays)
+        }
         return result.take(62)
     }
 
@@ -96,6 +99,7 @@ internal fun courseFacts(s: Schedule, overrides: List<DayOverride>, dates: List<
         }
         append("$date 周${"一二三四五六日"[date.dayOfWeek.value-1]} 作息$index")
         if(requested!=null)append("，第${requested.first}至${requested.last}节 "+(ScheduleLanguage.timeRange(routine,requested)?:"未设置"))
+        CourseEngine.holiday(s,date)?.let { append("，校历假期 ${it.name.take(80)}") }
         val rows=CourseEngine.resolveDay(s,date,overrides)
         if(rows.isEmpty())append("，无定时课程")
         appendLine()

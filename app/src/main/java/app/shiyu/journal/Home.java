@@ -28,7 +28,7 @@ public class Home extends Activity {
     private java.util.concurrent.Future<?> profileJob;
     private final java.util.concurrent.ExecutorService archiveWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private java.util.concurrent.Future<?> archiveJob;
-    private static final int PICK=4,EXPORT=5;
+    private static final int PICK=4,EXPORT=5,CALENDAR_PERMISSION=45,CALENDAR_SETTINGS=46;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);app=(Shiyu)getApplication();
         if(saved!=null){pickedUri=saved.getString("uri","");pickedName=saved.getString("name","");pickedType=saved.getString("mime","");exportToken=saved.getString("exportToken");}
@@ -76,7 +76,9 @@ public class Home extends Activity {
         if(id>0||i.getBooleanExtra("chat",false)){js("openTarget("+id+","+i.getBooleanExtra("chat",false)+")");setIntent(new Intent());}
     }
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);route();}
-    @Override public void onResume(){super.onResume();app.observer=this::refresh;app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
+    @Override public void onResume(){super.onResume();
+        if(!PhoneCalendar.INSTANCE.allowed(this) && app.org.options().optBoolean("modelCalendar"))setCalendarSharing(false);
+        app.observer=this::refresh;app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
     @Override public void onPause(){app.observer=null;super.onPause();}
     void back(){if(!ready){finish();return;}web.evaluateJavascript("goBack()",v->{if(!"true".equals(v))finish();});}
     @Override public void onBackPressed(){back();}
@@ -188,7 +190,7 @@ public class Home extends Activity {
                 String query="SELECT m.id,m.body FROM msg m WHERE m.id IN (SELECT source FROM item WHERE source>0";
                 return category.isEmpty()?o.rows(query+")"):o.rows(query+" AND category=?)",category);
             }
-            case "state":return o.snapshot(p.optLong("through",Long.MAX_VALUE),p.optInt("count",50),p.optLong("itemRevision",-1)).put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
+            case "state":return o.snapshot(p.optLong("through",Long.MAX_VALUE),p.optInt("count",50),p.optLong("itemRevision",-1)).put("calendarGranted",PhoneCalendar.INSTANCE.allowed(this)).put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
                 .put("build",getPackageManager().getPackageInfo(getPackageName(),0).versionCode).put("file",pickedName).put("reduceMotion", !android.animation.ValueAnimator.areAnimatorsEnabled()).put("systemDark",
                 (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES);
             case "courseOverview":return app.timetable.overview(p.getString("date"),p.optInt("days",1),p.optString("scheduleId"));
@@ -231,6 +233,20 @@ public class Home extends Activity {
                     int requestId=p.getInt("requestId");
                     if(profileJob!=null)profileJob.cancel(true);
                     profileJob=profileWorker.submit(()->checkProfile(config,list,vision,requestId));
+                }
+                return true;
+            }
+            case "calendarSharing":{
+                boolean schedule=p.getBoolean("schedule"), calendar=schedule && p.getBoolean("calendar");
+                boolean granted=PhoneCalendar.INSTANCE.allowed(this);
+                o.options(o.options().put("modelSchedule",schedule).put("modelCalendar",calendar && granted));
+                if(calendar && !granted){
+                    if(getPreferences(0).getBoolean("askedCalendar",false) && !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)){
+                        startActivityForResult(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())),CALENDAR_SETTINGS);
+                    }else{
+                        getPreferences(0).edit().putBoolean("askedCalendar",true).apply();
+                        requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},CALENDAR_PERMISSION);
+                    }
                 }
                 return true;
             }
@@ -299,9 +315,23 @@ public class Home extends Activity {
         }
         return list;
     }
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result){super.onRequestPermissionsResult(request,permissions,result);app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
+    private void setCalendarSharing(boolean enabled){
+        JSONObject options=app.org.options();
+        try{app.org.options(options.put("modelCalendar",enabled && options.optBoolean("modelSchedule")));}
+        catch(JSONException e){throw new IllegalStateException(e);}
+    }
+    private void finishCalendarPermission(){
+        boolean granted=PhoneCalendar.INSTANCE.allowed(this);
+        setCalendarSharing(granted);
+        toast(granted?"已允许对话附上手机日历":"手机日历未开启，仍可使用智理日程和课表");
+        refresh();
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result){super.onRequestPermissionsResult(request,permissions,result);
+        if(request==CALENDAR_PERMISSION){finishCalendarPermission();return;}
+        app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
+        if(req==CALENDAR_SETTINGS){finishCalendarPermission();return;}
         if(req==EXPORT){
             String token=exportToken;exportToken=null;
             boolean save=result==RESULT_OK&&data!=null&&data.getData()!=null;
