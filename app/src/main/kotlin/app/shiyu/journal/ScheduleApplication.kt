@@ -10,11 +10,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 abstract class ScheduleApplication : Application() {
-    abstract fun textSetupIntent(): android.content.Intent
-    @Throws(Exception::class) abstract fun readTextChannel(): app.van.timetable.ai.ApiConfig?
-    @Throws(Exception::class) abstract fun saveTextChannel(config: app.van.timetable.ai.ApiConfig)
-    @Throws(Exception::class) abstract fun clearTextChannel()
-
     val store by lazy { Store(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // The home screen and automatic sync consume the same decoded Room/DataStore snapshot.

@@ -21,7 +21,7 @@ final class JournalTransfer {
     private static final String JOURNAL="journal.jsonl", MANIFEST="manifest.json";
     private static final Map<String,String[]> TABLES=new LinkedHashMap<>();
     static {
-        table("msg","id role body state at archive_turn");
+        table("msg","id role body state at archive_turn session_id");
         table("item","id title detail category kind due done source notified version metadata");
         table("category","name color position");
         table("category_alias","alias name");
@@ -73,7 +73,7 @@ final class JournalTransfer {
                     counts.put(table.getKey(),count);
                 }
                 zip.closeEntry();
-                JSONObject header=new JSONObject().put("format","zhili-local").put("version",1).put("counts",counts)
+                JSONObject header=new JSONObject().put("format","zhili-local").put("version",2).put("currentSession",app.db.currentSession()).put("counts",counts)
                         .put("journalSha256",digest(sha.digest())).put("options",app.org.options())
                         .put("courses",PortableCourses.snapshot(app));
                 byte[] bytes=header.toString().getBytes(StandardCharsets.UTF_8);
@@ -100,7 +100,7 @@ final class JournalTransfer {
         byte[] bytes=data.toByteArray();CRC32 crc=new CRC32();crc.update(bytes);
         if(crc.getValue()!=entry.getCrc())throw new IOException("备份清单损坏");
         JSONObject h=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
-        if(!"zhili-local".equals(h.getString("format"))||h.getInt("version")!=1)throw new IOException("不支持的智理备份版本");
+        if(!"zhili-local".equals(h.getString("format"))||(h.getInt("version")!=1 && h.getInt("version")!=2))throw new IOException("不支持的智理备份版本");
         JSONObject opt=h.getJSONObject("options");
         LocalDate.parse(opt.getString("semester"));
         for(String k:new String[]{"reviewTime","quietStart","quietEnd"})if(opt.has(k))LocalTime.parse(opt.getString(k));
@@ -148,7 +148,7 @@ final class JournalTransfer {
                     clear(stage);
                     MessageDigest hash=MessageDigest.getInstance("SHA-256");
                     try(var stream=new java.security.DigestInputStream(zip.getInputStream(entry),hash)){
-                        readRecords(stream,stage);
+                        readRecords(stream,stage,header.getInt("version"));
                     }
                     if(!digest(hash.digest()).equals(header.getString("journalSha256")))throw new IOException("归档校验失败");
                     for(String name:TABLES.keySet())if(DatabaseUtils.queryNumEntries(stage,name)!=header.getJSONObject("counts").getLong(name))
@@ -158,6 +158,10 @@ final class JournalTransfer {
                             "SELECT 1 FROM msg WHERE archive_turn IS NOT NULL AND archive_turn NOT IN (SELECT id FROM msg)"}){
                         try(Cursor bad=stage.rawQuery(check+" LIMIT 1",null)){if(bad.moveToFirst())throw new IOException("备份中的对话关联不完整");}
                     }
+                    long current=header.getInt("version")==1?1:header.getLong("currentSession");
+                    if(current<1 || DatabaseUtils.longForQuery(stage,"SELECT count(*) FROM msg WHERE session_id>?",new String[]{Long.toString(current)})>0)
+                        throw new IOException("备份会话编号无效");
+                    stage.execSQL("UPDATE chat_state SET active=?",new Object[]{current});
                     stage.setTransactionSuccessful();
                 }finally{stage.endTransaction();}
             }catch(Exception e){close();throw e;}
@@ -169,7 +173,7 @@ final class JournalTransfer {
         }
         public void close(){stage.close();SQLiteDatabase.deleteDatabase(path);}
     }
-    private static void readRecords(InputStream stream,SQLiteDatabase db)throws Exception{
+    private static void readRecords(InputStream stream,SQLiteDatabase db,int version)throws Exception{
         ByteArrayOutputStream row=new ByteArrayOutputStream();byte[] chunk=new byte[32768];long size=0;
         for(int n;(n=stream.read(chunk))!=-1;){
             if((size+=n)>ZIP_LIMIT)throw new IOException("备份超出容量");
@@ -179,7 +183,10 @@ final class JournalTransfer {
                 row.write(chunk,start,i-start);start=i+1;
                 if(i<n){
                     JSONArray record=new JSONArray(row.toString("UTF-8"));
-                    insert(db,record.getString(0),record.getJSONArray(1));row.reset();
+                    String table=record.getString(0);
+                    JSONArray values=record.getJSONArray(1);
+                    if(version==1 && table.equals("msg") && values.length()==6)values.put(1);
+                    insert(db,table,values);row.reset();
                 }
             }
         }
@@ -213,6 +220,7 @@ final class JournalTransfer {
                     for(var table:TABLES.entrySet())try(Cursor c=data.stage.query(table.getKey(),table.getValue(),null,null,null,null,"rowid")){
                         while(c.moveToNext())insert(db,table.getKey(),values(c,table.getKey()));
                     }
+                    db.execSQL("UPDATE chat_state SET active=?",new Object[]{DatabaseUtils.longForQuery(data.stage,"SELECT active FROM chat_state",null)});
                     db.execSQL("UPDATE msg SET state='上次整理被中断' WHERE state='pending'");
                     db.execSQL("INSERT OR REPLACE INTO transfer_pending VALUES(1,?)",new Object[]{redo.getName()});
                     db.setTransactionSuccessful();

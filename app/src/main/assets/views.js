@@ -2,8 +2,6 @@
 
 const weekdays = ['周一','周二','周三','周四','周五','周六','周日'];
 const navIcons = {today:'☀️',course:'📅',chat:'💬',archive:'🗂️',settings:'⚙️'};
-const personas = {secretary:'高效秘书',companion:'温暖陪伴',coach:'严厉督促',custom:'自定义'};
-const personaPrompts = {secretary:'简洁、具体地提取行动和细节。',companion:'用温柔和有耐心的语气回应。',coach:'直接指出尚待落实的行动，语气坚定。'};
 const termStart = () => new Date(S.options.semester+'T00:00');
 const clock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const weekLabel = (d,semester) => {const n=weekOf(d,semester); return n<1?'学期尚未开始':`第 ${n} 周 · ${n%2?'单':'双'}周`};
@@ -235,7 +233,7 @@ function showEarlier(){
  const anchor=main.querySelector('.msg-row');
  const top=anchor?.getBoundingClientRect().top;
  if(S.earlier && S.messages.length<=chatLimit){
-   const page=api('messagePage',{through:S.messages[0].id-1});
+   const page=api('messagePage',{session:S.session,through:S.messages[0].id-1});
    for(const key of ['messages','attachments','links'])S[key]=page[key].concat(S[key]);
    S.earlier=page.earlier;
  }
@@ -243,16 +241,23 @@ function showEarlier(){
  renderChat();
  if(anchor?.isConnected)main.scrollTop+=anchor.getBoundingClientRect().top-top;
 }
+function composerSelection(label,action){
+ return '<button type="button" class="tool-chip" data-a="'+action+'" aria-label="移除'+esc(label)+'"><span>'+esc(label)+'</span><span aria-hidden="true">×</span></button>';
+}
 function renderChat(pinToLatest=false){
+ const historic=S.session!==S.currentSession;
+ $('#chatComposer').hidden=historic;
+ $('#historyFooter').hidden=!historic;
+ $('#chatTitle').textContent=historic?'历史会话':S.text.active?'AI 对话':'本机速记';
  const shared=!!S.options.modelSchedule;
  const contextButton=$('#chatSchedule');
+ contextButton.hidden=historic;
+ contextButton.dataset.shared=String(shared);
  contextButton.textContent=shared?(S.options.modelCalendar && S.calendarGranted?'日程 + 手机日历':'日程 · 已开启'):'日程 · 关闭';
  contextButton.setAttribute('aria-label','对话附上日程和课表，'+contextButton.textContent);
  const top=pinToLatest?0:main.scrollTop;
  const stick=pinToLatest||main.scrollHeight-top-main.clientHeight<70;
- $('#personaSelect').value=Object.keys(personas).find(k=>personas[k]===(S.options.persona||'高效秘书'))||'custom';
- $('#activeModelLabel').textContent=S.text.active?'文本路由: '+S.text.model+' (BYOK)':'本机速记 · 接入模型';
- updateMarkup($('#attachment'),(S.file?btn('附件：'+S.file+' ×','unfile','','tool-chip'):'')+(replyTarget&&byId(replyTarget)?btn('回复：'+byId(replyTarget).title+' ×','unreply','','tool-chip'):''));
+ updateMarkup($('#attachment'),(S.file?composerSelection('附件：'+S.file,'unfile'):'')+(replyTarget&&byId(replyTarget)?composerSelection('回复：'+byId(replyTarget).title,'unreply'):''));
  $('#attachment').hidden=!$('#attachment').childElementCount;
  const sendButton=$('.send-btn');
  sendButton.dataset.a=S.busy?'stop':'send';sendButton.dataset.id=String(S.turn||0);
@@ -275,12 +280,12 @@ function renderChat(pinToLatest=false){
  if(S.earlier||S.messages.length>chatLimit)rows.push(['earlier',btn('查看更早的对话','earlier','','tool-chip')]);
  for(const m of visible){
    const data=related.get(m.id), file=data.file, user=m.role==='user';
-   const status=m.state==='pending'?'<small>'+esc(S.stage||'正在整理')+'…</small>':m.state!=='ok'?`<small>${esc(m.state)} ${btn('重试','retry',m.id,'tool-chip')}</small>`:'';
-   const html=`<article class="msg-row ${user?'user':'ai'}" id="msg-${m.id}"><div class="msg-bubble">${esc(m.body)}</div>${status}${file?btn(file.name,'sourceFile',m.id,'tool-chip'):''}${data.drafts.map(d=>extraction(d.item,d.id,false)).join('')}${m.archive_turn?archiveSources(data.links):data.links.map(i=>extraction(i,0,true)).join('')}</article>`;
+   const status=m.state==='pending'?'<small>'+esc(S.stage||'正在整理')+'…</small>':m.state!=='ok'?`<small>${esc(m.state)} ${(file?.missing?'':btn('重试','retry',m.id,'tool-chip'))}</small>`:'';
+   const html=`<article class="msg-row ${user?'user':'ai'}" id="msg-${m.id}"><div class="msg-bubble">${esc(m.body)}</div>${status}${file?(file.missing?btn((m.state==='ok'?'补选附件：':'补选并重试：')+file.name,'replaceFile',m.id,'tool-chip'):btn(file.name,'sourceFile',m.id,'tool-chip')+(user&&m.state!=='ok'&&m.state!=='pending'?btn('重新选文件并重试','replaceFile',m.id,'tool-chip'):'')):''}${data.drafts.map(d=>extraction(d.item,d.id,false)).join('')}${m.archive_turn?archiveSources(data.links):data.links.map(i=>extraction(i,0,true)).join('')}</article>`;
    rows.push([m.id,html]);
  }
  if(!rows.length)rows.push(['empty',`<div class="msg-row ai"><div class="msg-bubble">想整理什么？可以直接告诉我，也可以粘贴一段聊天记录。</div>${btn('明天下午三点提醒我交实验报告','example','','tool-chip')}</div>`]);
- if(chatThrough)rows.push(['latest',btn('返回最新对话','latestChat','','tool-chip')]);
+ if(chatThrough)rows.push(['latest',btn('查看本会话最新消息','latestChat','','tool-chip')]);
  updateMessageRows(rows);
  main.scrollTop=stick?main.scrollHeight:top;
 }
@@ -288,7 +293,7 @@ function renderChat(pinToLatest=false){
 let aiSearch=false, searchTurn=0;
 function archiveSources(items){
  if(!items.length)return '';
- return '<div class="quick-tools" aria-label="匹配的归档">'+items.map(i=>btn(i.title,'detail',i.id,'tool-chip')).join('')+'</div>';
+ return '<div class="archive-sources" aria-label="匹配的归档">'+items.map(i=>btn(i.title,'detail',i.id,'tool-chip')).join('')+'</div>';
 }
 const archivePageSize=40;
 const moreArchive=$('#archiveMore');

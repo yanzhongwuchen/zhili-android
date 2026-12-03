@@ -86,6 +86,20 @@ function updatePanel(readState=()=>api('updateState')){
 }
 function viewAction(act,id){
  switch(act){
+ case 'chatOptions':{
+   const pending=S.drafts.filter(d=>d.session_id===S.session).length;
+   const rows=setting('历史会话','','sessionHistory','',null,'›')+
+     (S.session===S.currentSession?setting('一键整理','','batch','',null,pending?pending+' 项待确认 ›':'›'):'')+
+     setting('文本模型',S.text.active?S.text.model:'本机速记','profile','text',null,'›')+
+     setting('对话人设',S.options.persona||'高效秘书','persona','',null,'›');
+   modal('对话操作','<div class="settings-card chat-action-list">'+rows+'</div>');
+   break;
+ }
+ case 'chatMaterials':{
+   const rows=[['粘贴聊天记录','paste'],['图片或课表截图','image'],['PDF 或文本文件','chooseFile'],['网页链接','attach']];
+   modal('添加资料','<div class="settings-card chat-action-list">'+rows.map(([label,action])=>setting(label,'',action,'',null,'›')).join('')+'</div>');
+   break;
+ }
  case 'settingsDoc':settingsDocument(id);break;
  case 'updates':updatePanel();break;
  case 'quickTheme':prefs({theme:lastTheme?'light':'dark'});break;
@@ -98,7 +112,7 @@ function viewAction(act,id){
      if($('#input').value.trim())throw Error('请先处理输入框中尚未发送的内容');
      $('#input').value=pasted;send(true);closeSheet();
    });break;
- case 'image':nav('chat');api('file',{kind:'image'});break;
+ case 'image':closeSheet();api('file',{kind:'image'});break;
  case 'filters':{
    const tags=Array.from(new Set(S.items.flatMap(i=>i.tags||[])));
    const options=values=>Object.fromEntries([['','全部'],...values.map(x=>[x,'#'+x])]);
@@ -182,12 +196,6 @@ function widgetGallery(){
  const wallpaper=widgetSize==='lock'?'glass-bg':{dark:'dark-bg',morandi:'morandi-bg',glass:'glass-bg',light:''}[widgetSkin];
  modal('桌面小组件样式库',choices(sizes,widgetSize,'widgetSize')+(variants[widgetSize].length>1?choices(variants[widgetSize],widgetVariant,'widgetVariant','样式：'):'')+(widgetSize==='lock'?'':choices(skins,widgetSkin,'widgetSkin'))+`<div class="widget-wallpaper ${wallpaper}">${body}</div><p class="widget-note">此处为样式预览。点下方按钮可查看本机支持添加的桌面组件。</p>`,btn('选择桌面组件','widget','','primary-btn'));
 }
-$('#personaSelect').addEventListener('change',e=>{
- const name=e.target.value;
- if(name==='custom'){action('persona');renderChat();return;}
- const extra=S.options.personaCustom||'';
- prefs({persona:personas[name],prompt:personaPrompts[name]+' '+extra});
-});
 $('#search').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.isComposing&&aiSearch&&terms.trim()){
    e.preventDefault();
@@ -195,7 +203,7 @@ $('#search').addEventListener('keydown',e=>{
    if(S.busy){notify("上一条请求仍在处理中");return;}
    if(S.file){notify("请先在对话中处理已选择的附件");return;}
    try{
-     chatThrough=null;api("send",{body:"请根据已归档的记录回答，不创建整理卡："+terms.trim()});
+     currentChat();api("send",{body:"请根据已归档的记录回答，不创建整理卡："+terms.trim()});
      refresh();
      searchTurn=S.messages.filter(m=>m.role==="user").at(-1)?.id||0;
      renderArchive();
@@ -208,7 +216,7 @@ function scheduleTools(){
  const sections=[
    ['课程', [['courses','课程列表'],['main','按节次排课'],['schedules','管理多份课表'],['import','导入课程']]],
    ['学期安排', [['semester','学期设置'],['routines','节次作息'],['days','调课与停课'],['holidays','节假日']]],
-   ['更多', [['notifications','课前提醒'],['ai','AI 课程助手'],['notes','课程备注'],['appearance','排课视图设置'],['backup','备份与分享'],['about','帮助与许可']]]
+   ['更多', [['notifications','课前提醒'],['notes','课程备注'],['appearance','排课视图设置'],['backup','备份与分享'],['about','帮助与许可']]]
  ];
  modal('课程工具',sections.map(([heading,rows])=>'<div class="settings-group-title">'+heading+'</div><div class="settings-card">'+
    rows.map(([route,name])=>setting(name,'','fullCourse',route,null,'›')).join('')+'</div>').join(''));

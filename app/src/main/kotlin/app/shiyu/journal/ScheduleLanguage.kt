@@ -8,7 +8,7 @@ internal object ScheduleLanguage {
     private const val digit = "一二三四五六七八九"
     private const val num = "(?:[0-9]{1,2}|[一二]?十[一二三四五六七八九]?|[一二三四五六七八九])"
     private val period = Regex("""(?<![0-9零一二三四五六七八九十])第?\s*($num)\s*(?:(?:节?\s*(?:到|至|[-/~～–—、，,和与])\s*第?\s*|(?=[$digit]))($num)\s*)?节""")
-    private val weekDay = Regex("""(上上|下下|上|下|这|本)?(?:个)?(?:星期|周|礼拜)([一二三四五六日天1-7])?""")
+    private val weekDay = Regex("""(上上|下下|上|下|这|本)?(?:个)?(?:星期|周|礼拜)([一二三四五六日天末1-7])?""")
     private val explicitDate = Regex("""(?<!\d)(?:(\d{4})[-年/])?(\d{1,2})[月/-](\d{1,2})[日号]?(?!\d|\s*节)""")
     private val calendarWords = Regex("日程|课表|课程|有课|什么课|上课|下课|哪节|作息|空档|安排|截止|待办|有空|冲突|空闲")
     private val relativeDays = mapOf("大后天" to 3L,"大前天" to -3L,"后天" to 2L,"前天" to -2L,"明天" to 1L,"明日" to 1L,"昨天" to -1L,"昨日" to -1L,"今天" to 0L,"今日" to 0L)
@@ -36,13 +36,22 @@ internal object ScheduleLanguage {
         var hasExplicitDate=false
         explicitDate.findAll(text).take(8).forEach { m ->
             hasExplicitDate=true
-            val prefix=text.substring(maxOf(0,m.range.first-2),m.range.first)
-            val year=m.groupValues[1].toIntOrNull() ?: today.year+when(prefix) { "明年"->1;"去年"->-1;else->0 }
-            val date=runCatching { LocalDate.of(year,m.groupValues[2].toInt(),m.groupValues[3].toInt()) }.getOrNull() ?: return@forEach
+            val before=text.substring(0,m.range.first).trimEnd()
+            val qualifier=listOf("明年","去年","今年","后年").firstOrNull { before.endsWith(it) }.orEmpty()
             val prev=prior
-            if(prev!=null && text.substring(prev.first,m.range.first).trim() in listOf("至","到","–","—","~","～")){
-                val days=java.time.temporal.ChronoUnit.DAYS.between(prev.second,date)+1
-                if(days>0)span(prev.second,minOf(days,62L).toInt())
+            val connector=prev?.let { text.substring(it.first,m.range.first).trim().removeSuffix(qualifier).trim() }
+            val range=prev!=null && connector in listOf("至","到","–","—","~","～","-")
+            val month=m.groupValues[2].toInt()
+            val year=m.groupValues[1].toIntOrNull() ?: when {
+                qualifier.isNotEmpty() -> today.year+when(qualifier) { "明年"->1;"后年"->2;"去年"->-1;else->0 }
+                range -> prev!!.second.year + if (month < prev.second.monthValue) 1 else 0
+                else -> today.year
+            }
+            val date=runCatching { LocalDate.of(year,month,m.groupValues[3].toInt()) }.getOrNull() ?: return emptyList()
+            if(range){
+                val days=java.time.temporal.ChronoUnit.DAYS.between(prev!!.second,date)+1
+                if(days<=0)return emptyList()
+                span(prev.second,minOf(days,62L).toInt())
             }
             result+=date
             prior=m.range.last+1 to date
@@ -54,7 +63,8 @@ internal object ScheduleLanguage {
             val weekday=m.groupValues[2]
             if(prefix.isEmpty() && weekday.isEmpty())return@forEach
             val start=monday.plusWeeks(offsets[prefix] ?: 0)
-            if(weekday.isEmpty())span(start,7)
+            if(weekday=="末")span(start.plusDays(5),2)
+            else if(weekday.isEmpty())span(start,7)
             else {
                 val n=weekday.toIntOrNull() ?: ("一二三四五六".indexOf(weekday)+1).takeIf { it>0 } ?: 7
                 result+=start.plusDays(n-1L)
@@ -69,6 +79,18 @@ internal object ScheduleLanguage {
             span(today,defaultDays)
         }
         return result.take(62)
+    }
+
+    fun dateLabel(dates: List<LocalDate>): String {
+        val groups=mutableListOf<String>()
+        var i=0
+        while(i<dates.size){
+            val first=dates[i++]
+            var last=first
+            while(i<dates.size && dates[i]==last.plusDays(1))last=dates[i++]
+            groups+=if(first==last) first.toString() else "$first 至 $last"
+        }
+        return groups.joinToString("、")
     }
 
     fun singleTimeQuestion(text: String): Boolean {

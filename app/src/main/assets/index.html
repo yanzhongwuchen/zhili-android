@@ -122,34 +122,22 @@
       <!-- 4. AI CHAT -->
       <section id="view-chat" class="view chat-view">
         <div class="chat-header">
-          <div>
-            <select id="personaSelect" class="persona-select">
-              <option value="secretary">💼 高效秘书风</option>
-              <option value="companion">🌿 温暖陪伴风</option>
-              <option value="coach">🔥 严厉督促风</option>
-              <option value="custom">✎ 自定义人设</option>
-            </select>
-            <button type="button" class="model-pill bare" data-a="profile" data-id="text" aria-label="配置文本模型">
-              <span class="model-dot"></span>
-              <span id="activeModelLabel"></span><span aria-hidden="true">›</span>
-            </button>
-          </div>
-          <button class="mini-pill-btn done" data-a="batch">✨ 一键整理</button>
+          <h2 id="chatTitle">AI 对话</h2>
+          <button type="button" id="chatSchedule" data-a="chatSchedule" aria-haspopup="dialog">日程 · 关闭</button>
+          <button type="button" class="chat-icon" data-a="chatOptions" aria-label="更多对话操作" aria-haspopup="dialog">•••</button>
         </div>
 
         <div id="chatMessages" class="chat-messages"></div>
 
-        <div class="chat-composer">
+        <div class="history-footer" id="historyFooter" hidden>
+          <span>正在查看历史会话</span><button type="button" class="tool-chip" data-a="currentChat">返回当前会话</button>
+        </div>
+        <div class="chat-composer" id="chatComposer">
           <div id="attachment" hidden></div>
-          <div class="quick-tools">
-            <button type="button" class="tool-chip" id="chatSchedule" data-a="chatSchedule" aria-haspopup="dialog">日程 · 关闭</button>
-            <button class="tool-chip" data-a="paste">📋 粘贴外部聊天</button>
-            <button class="tool-chip" data-a="image">📷 课表/截图识别</button>
-            <button class="tool-chip" data-a="attach">🔗 链接/PDF解析</button>
-          </div>
           <div class="composer-row">
-            <input id="input" type="text" enterkeyhint="send" aria-label="聊天输入" placeholder="聊聊安排、记个灵感，或说“推迟半小时”..." />
-            <button class="send-btn" aria-label="发送" data-a="send">↑</button>
+            <button type="button" class="chat-icon add-material" data-a="chatMaterials" aria-label="添加资料" aria-haspopup="dialog">＋</button>
+            <input id="input" type="text" enterkeyhint="send" aria-label="聊天输入" placeholder="说说你的安排…" />
+            <button type="button" class="send-btn" aria-label="发送" data-a="send">↑</button>
           </div>
         </div>
       </section>

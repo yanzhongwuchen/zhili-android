@@ -59,6 +59,10 @@ object ScheduleChatAudit {
                 check(send("明天下午五六节是几点？").contains("13:27–15:07"))
                 val question="明天下午五六节有课吗，有哪些日程冲突？"+fixture.marker+"问课"
                 app.org.options(JSONObject(options.toString()).put("modelSchedule",true))
+                val answer=send(question)
+                check(answer.contains(fixture.marker) && answer.contains("查询日期：$next"))
+                val weekend=ScheduleLanguage.dateLabel(ScheduleLanguage.dates("下周末",today))
+                check(send("下周末有什么安排？"+fixture.marker+"问课").contains("查询日期：$weekend"))
                 check(send(question).contains(fixture.marker))
                 val data=checkNotNull(fixture.scheduleSummary())
                 for(value in listOf("13:27–15:07","14:09–15:19","验收调动课","实验室A","跨日实验","报告截止",next.toString()))check(value in data){value}

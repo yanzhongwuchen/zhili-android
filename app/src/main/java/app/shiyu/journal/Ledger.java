@@ -9,7 +9,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import org.json.JSONObject;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -56,7 +59,7 @@ final class Ledger extends SQLiteOpenHelper {
         }
     }
     record Message(long id, String role, String body, String state, long at) {}
-    Ledger(Context ctx) { super(ctx,"journal.db",null,9);setWriteAheadLoggingEnabled(true); }
+    Ledger(Context ctx) { super(ctx,"journal.db",null,10);setWriteAheadLoggingEnabled(true); }
     @Override public void onConfigure(SQLiteDatabase db) {db.setForeignKeyConstraintsEnabled(true);}
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE msg(id INTEGER PRIMARY KEY AUTOINCREMENT,role TEXT NOT NULL,body TEXT NOT NULL,state TEXT NOT NULL,at INTEGER NOT NULL)");
@@ -69,6 +72,7 @@ final class Ledger extends SQLiteOpenHelper {
         addLookupIndexes(db);
         addArchiveAnswerColumn(db);
         addPortableSchema(db);
+        addSessions(db);
     }
     private static void addLookupIndexes(SQLiteDatabase db){
         db.execSQL("CREATE INDEX item_alarm ON item(done,due)");
@@ -144,6 +148,55 @@ final class Ledger extends SQLiteOpenHelper {
             }
         }
         if(oldVersion<9)addPortableSchema(db);
+        if(oldVersion<10)addSessions(db);
+    }
+    private static void addSessions(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE msg ADD COLUMN session_id INTEGER NOT NULL DEFAULT 1 CHECK(session_id>0)");
+        db.execSQL("CREATE TABLE chat_state(active INTEGER NOT NULL CHECK(active>0))");
+        db.execSQL("INSERT INTO chat_state VALUES(1)");
+        db.execSQL("CREATE INDEX messages_by_session ON msg(session_id,id)");
+    }
+    long currentSession(){
+        return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),"SELECT active FROM chat_state",null);
+    }
+    long sessionOf(long turn){
+        return android.database.DatabaseUtils.longForQuery(getReadableDatabase(),"SELECT session_id FROM msg WHERE id=?",new String[]{Long.toString(turn)});
+    }
+    // Keep each question and its reply together. Never repartition existing history.
+    long beginTurn(String body,boolean extractHistory){
+        SQLiteDatabase sql=getWritableDatabase();
+        sql.beginTransaction();
+        try{
+            long session=currentSession();
+            boolean split=false;
+            try(Cursor rows=sql.rawQuery("SELECT COUNT(*),COALESCE(SUM(size),0) FROM (SELECT length(body) AS size FROM msg WHERE session_id=? ORDER BY id DESC LIMIT 24)",new String[]{Long.toString(session)})){
+                rows.moveToFirst();
+                split=!extractHistory && rows.getInt(0)>0 &&
+                    (rows.getInt(0)>=24 || rows.getLong(1)+body.length()>16000);
+            }
+            if(split){
+                sql.execSQL("UPDATE chat_state SET active=active+1");
+                session++;
+            }
+            long turn=message(session,"user",body,"pending");
+            sql.setTransactionSuccessful();
+            return turn;
+        }finally{sql.endTransaction();}
+    }
+    void deleteSession(long session){
+        SQLiteDatabase sql=getWritableDatabase();
+        sql.beginTransaction();
+        String[] key={Long.toString(session)};
+        String messages="(SELECT id FROM msg WHERE session_id=?)";
+        try{
+            sql.delete("attachment","message IN "+messages,key);
+            sql.delete("draft","source IN "+messages,key);
+            sql.delete("draft","reply IN "+messages,key);
+            sql.execSQL("UPDATE item SET source=0,version=version+1 WHERE source IN "+messages,key);
+            sql.execSQL("UPDATE chat_state SET active=active+1 WHERE active=?",key);
+            sql.delete("msg","session_id=?",key); // message_item cascades; saved items and reminders survive.
+            sql.setTransactionSuccessful();
+        }finally{sql.endTransaction();}
     }
     List<Long> reviewIds(boolean firstOnly){
         java.time.ZoneId zone=java.time.ZoneId.systemDefault();
@@ -171,7 +224,10 @@ final class Ledger extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM item WHERE done=0 AND due>0 AND notified=0 LIMIT 1",null)) {return c.moveToFirst();}
     }
     long message(String role,String body,String state) {
-        ContentValues v=new ContentValues(); v.put("role",role); v.put("body",body); v.put("state",state); v.put("at",System.currentTimeMillis());
+        return message(currentSession(),role,body,state);
+    }
+    long message(long session,String role,String body,String state) {
+        ContentValues v=new ContentValues(); v.put("session_id",session);v.put("role",role); v.put("body",body); v.put("state",state); v.put("at",System.currentTimeMillis());
         return getWritableDatabase().insertOrThrow("msg",null,v);
     }
     void status(long id,String state) {
@@ -179,11 +235,15 @@ final class Ledger extends SQLiteOpenHelper {
         getWritableDatabase().update("msg",v,"id=?",new String[]{String.valueOf(id)});
     }
     List<Message> recent(int limit) {
-        return recentThrough(Long.MAX_VALUE,limit);
+        return recentInSession(currentSession(),Long.MAX_VALUE,limit);
     }
     List<Message> recentThrough(long turn,int limit) {
+        if(turn==0)return java.util.Collections.emptyList();
+        return recentInSession(sessionOf(turn),turn,limit);
+    }
+    private List<Message> recentInSession(long session,long turn,int limit){
         ArrayList<Message> out=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT * FROM (SELECT * FROM msg WHERE id<=? ORDER BY id DESC LIMIT ?) ORDER BY id",new String[]{""+turn,""+limit})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT * FROM (SELECT * FROM msg WHERE session_id=? AND id<=? ORDER BY id DESC LIMIT ?) ORDER BY id",new String[]{""+session,""+turn,""+limit})){
             while(c.moveToNext()) out.add(new Message(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4)));
         }
         return out;
@@ -205,10 +265,26 @@ final class Ledger extends SQLiteOpenHelper {
         }
         return false;
     }
+    List<Item> namedItems(String utterance){
+        LinkedHashMap<Long,Item> items=new LinkedHashMap<>();
+        java.util.regex.Matcher ids=java.util.regex.Pattern.compile("#([1-9][0-9]{0,17})(?![0-9])").matcher(utterance);
+        Set<Long> lookedUp=new HashSet<>();
+        while(ids.find() && lookedUp.size()<24 && items.size()<12){
+            long id=Long.parseLong(ids.group(1));
+            if(!lookedUp.add(id))continue;
+            Item item=get(id);
+            if(item!=null)items.put(item.id,item);
+        }
+        String q=Mind.clip(utterance,2400);
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT "+ITEM_FIELDS+" FROM item WHERE length(title)>1 AND instr(lower(?),lower(title))>0 ORDER BY length(title) DESC,id DESC LIMIT 12",new String[]{q})){
+            while(c.moveToNext()){Item item=new Item(c);items.putIfAbsent(item.id,item);}
+        }
+        return new ArrayList<>(items.values());
+    }
     List<Item> contextItems(long first,long last) {
-        String sql="SELECT i.* FROM item i LEFT JOIN (SELECT item_id,MAX(message_id) AS last_msg FROM message_item WHERE message_id BETWEEN ? AND ? GROUP BY item_id) r ON r.item_id=i.id ORDER BY r.last_msg DESC,i.done,CASE WHEN i.due=0 THEN 1 ELSE 0 END,i.due,i.id DESC LIMIT 120";
+        String sql="SELECT i.* FROM item i LEFT JOIN (SELECT item_id,MAX(message_id) AS last_msg FROM message_item WHERE message_id BETWEEN ? AND ? AND message_id IN (SELECT id FROM msg WHERE session_id=(SELECT session_id FROM msg WHERE id=?)) GROUP BY item_id) r ON r.item_id=i.id ORDER BY r.last_msg DESC,i.done,CASE WHEN i.due=0 THEN 1 ELSE 0 END,i.due,i.id DESC LIMIT 120";
         ArrayList<Item> result=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{""+first,""+last})){
+        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{""+first,""+last,""+last})){
             while(c.moveToNext()) result.add(new Item(c));
         }
         return result;

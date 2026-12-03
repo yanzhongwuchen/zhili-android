@@ -40,28 +40,43 @@ final class Organizer {
     static JSONObject profile(Keys k)throws Exception{
         return new JSONObject().put("base",k.base()).put("model",k.model()).put("active",k.active()).put("hasKey",k.hasKey()).put("configured",k.configured());
     }
-    JSONObject messagePage(long through,int limit)throws JSONException {
+    JSONObject messagePage(long session,long through,int limit)throws JSONException {
         limit=Math.max(1,limit);
-        JSONArray messages=rows("SELECT * FROM (SELECT * FROM msg WHERE id<=? ORDER BY id DESC LIMIT ?) ORDER BY id",
-                Long.toString(through),Long.toString((long)limit+1));
+        JSONArray messages=rows("SELECT * FROM (SELECT * FROM msg WHERE session_id=? AND id<=? ORDER BY id DESC LIMIT ?) ORDER BY id",
+                Long.toString(session),Long.toString(through),Long.toString((long)limit+1));
         boolean earlier=messages.length()>limit;
         if(earlier)messages.remove(0);
         long from=messages.length()==0?Long.MAX_VALUE:messages.getJSONObject(0).getLong("id");
-        String[] bounds={Long.toString(from),Long.toString(through)};
+        String page="(SELECT id FROM msg WHERE session_id=? AND id BETWEEN ? AND ?)";
+        String[] bounds={Long.toString(session),Long.toString(from),Long.toString(through)};
         return new JSONObject().put("messages",messages).put("earlier",earlier)
-                .put("links",rows("SELECT * FROM message_item WHERE message_id BETWEEN ? AND ? ORDER BY rowid",bounds))
-                .put("attachments",rows("SELECT message,name,mime FROM attachment WHERE message BETWEEN ? AND ?",bounds));
+                .put("links",rows("SELECT * FROM message_item WHERE message_id IN "+page+" ORDER BY rowid",bounds))
+                .put("attachments",rows("SELECT message,name,mime,(uri='') AS missing FROM attachment WHERE message IN "+page,bounds));
     }
-    JSONObject snapshot(long through,int limit,long knownRevision)throws Exception {
+    JSONArray sessions(long before)throws JSONException{
+        return rows("SELECT session_id AS id,COUNT(*) AS count,MIN(at) AS started,MAX(at) AS updated,"+
+            "(SELECT substr(body,1,48) FROM msg m WHERE m.session_id=s.session_id ORDER BY id LIMIT 1) AS title "+
+            "FROM msg s WHERE session_id<? GROUP BY session_id ORDER BY session_id DESC LIMIT 41",Long.toString(before));
+    }
+    JSONArray searchMessages(String query,long before)throws JSONException{
+        String term=query.trim();
+        if(term.isEmpty() || term.length()>160)throw new IllegalArgumentException("请输入 1 至 160 个字符");
+        return rows("SELECT id,role,at,session_id,substr(body,max(1,instr(lower(body),lower(?))-24),120) AS excerpt "+
+                "FROM msg WHERE id<? AND instr(lower(body),lower(?))>0 ORDER BY id DESC LIMIT 41",term,Long.toString(before),term);
+    }
+    JSONObject snapshot(long requestedSession,long through,int limit,long knownRevision)throws Exception {
         Shiyu.Generation job=app.current;
         long revision=android.database.DatabaseUtils.longForQuery(sql(),"SELECT value FROM archive_revision",null);
-        JSONObject state=messagePage(through,limit).put("itemRevision",revision);
+        long current=db.currentSession();
+        long session=requestedSession>0?requestedSession:current;
+        if(session!=current && android.database.DatabaseUtils.longForQuery(sql(),"SELECT EXISTS(SELECT 1 FROM msg WHERE session_id=?)",new String[]{Long.toString(session)})==0)session=current;
+        JSONObject state=messagePage(session,through,limit).put("session",session).put("currentSession",current).put("itemRevision",revision);
         if(revision!=knownRevision){
             JSONArray items=new JSONArray();for(Ledger.Item i:db.list("1"))items.put(json(i));
             state.put("items",items);
         }
         return state
-            .put("drafts",rows("SELECT * FROM draft ORDER BY id"))
+            .put("drafts",rows("SELECT d.*,m.session_id FROM draft d JOIN msg m ON m.id=d.source ORDER BY d.id"))
             .put("categoryDefs",rows("SELECT * FROM category ORDER BY position,name")).put("options",options())
             .put("text",profile(app.keys)).put("vision",profile(app.vision)).put("busy",job!=null)
             .put("turn",job==null?0:job.turn).put("stage",job==null?"":job.stage)

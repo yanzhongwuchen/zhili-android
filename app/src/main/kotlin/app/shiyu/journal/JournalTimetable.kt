@@ -214,13 +214,28 @@ class JournalTimetable(private val app: Shiyu) {
         }+"。"
     }
 
-    data class ChatContext(val summary: String,val sectionTimes: String)
+    data class ChatContext(val sources: List<String>,val sectionTimes: String,val dateRange: String) {
+        fun summary(budget: Int): String {
+            val heading=if(dateRange.isEmpty()) "" else "查询日期：$dateRange\n"
+            if(budget<=heading.length)return ModelContext.excerpt(heading,budget)
+            val parts=sources.filter(String::isNotBlank)
+            var room=budget-heading.length-parts.size
+            if(room<0)return heading
+            val bounds=IntArray(parts.size)
+            // Share space among the enabled sources, returning unused space to longer sections.
+            for((rank,i) in parts.indices.sortedBy { parts[it].length }.withIndex()){
+                bounds[i]=minOf(parts[i].length,room/(parts.size-rank))
+                room-=bounds[i]
+            }
+            return heading+parts.indices.joinToString("\n") { ModelContext.excerpt(parts[it],bounds[it]) }
+        }
+    }
 
     fun chatContext(input: String,at: Long): ChatContext {
         val instant=Instant.ofEpochMilli(at)
         val zone=ZoneId.systemDefault()
         val dates=ScheduleLanguage.dates(input,instant.atZone(zone).toLocalDate())
-        if(dates.isEmpty())return ChatContext("日期无法识别，请核对日期后再查。","")
+        if(dates.isEmpty())return ChatContext(listOf("日期无法识别，请核对日期后再查。"),"","")
         val active=activeForChat()
         val requested=ScheduleLanguage.sections(input)
         var sectionTimes=""
@@ -233,17 +248,14 @@ class JournalTimetable(private val app: Shiyu) {
             }
             courseFacts(s,prefs.globalDayOverrides,days,requested)
         }
-        val summary = buildString {
-            val holidays=PublicHolidays.nationalNotes(dates)
-            if (holidays.isNotEmpty()) appendLine(holidays)
-            appendLine(courses)
-            append(journalAgenda(app.db,dates,zone))
-            if (app.org.options().optBoolean("modelCalendar")) {
-                appendLine()
-                append(PhoneCalendar.summary(app,dates,zone))
-            }
+        val sources=buildList {
+            if(sectionTimes.isNotEmpty())add("所问节次\n"+sectionTimes)
+            add(courses)
+            add(journalAgenda(app.db,dates,zone))
+            if(app.org.options().optBoolean("modelCalendar"))add(PhoneCalendar.summary(app,dates,zone))
+            add(PublicHolidays.nationalNotes(dates))
         }
-        return ChatContext(summary,sectionTimes)
+        return ChatContext(sources,sectionTimes,ScheduleLanguage.dateLabel(dates))
     }
 
     class WidgetLine(val due: Long, val title: String)

@@ -22,16 +22,17 @@ public class Home extends Activity {
     Shiyu app;
     private String exportToken, pickedUri="",pickedType="";
     private volatile String pickedName="";
+    private long replacementMessage,replacementAt,showMessage;
     private static final java.util.concurrent.ExecutorService exportWriter=java.util.concurrent.Executors.newSingleThreadExecutor();
     private boolean ready;
     private final java.util.concurrent.ExecutorService profileWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private java.util.concurrent.Future<?> profileJob;
     private final java.util.concurrent.ExecutorService archiveWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private java.util.concurrent.Future<?> archiveJob;
-    private static final int PICK=4,EXPORT=5,CALENDAR_PERMISSION=45,CALENDAR_SETTINGS=46;
+    private static final int PICK=4,EXPORT=5,REPLACE_FILE=47,CALENDAR_PERMISSION=45,CALENDAR_SETTINGS=46;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);app=(Shiyu)getApplication();
-        if(saved!=null){pickedUri=saved.getString("uri","");pickedName=saved.getString("name","");pickedType=saved.getString("mime","");exportToken=saved.getString("exportToken");}
+        if(saved!=null){pickedUri=saved.getString("uri","");pickedName=saved.getString("name","");pickedType=saved.getString("mime","");exportToken=saved.getString("exportToken");replacementMessage=saved.getLong("replacementMessage");replacementAt=saved.getLong("replacementAt");showMessage=saved.getLong("showMessage");}
         FrameLayout frame=new FrameLayout(this);
         try{web=new WebView(this);}catch(RuntimeException unavailable){
             TextView help=new TextView(this);help.setPadding(44,100,44,44);help.setTextSize(18);
@@ -46,13 +47,16 @@ public class Home extends Activity {
         web.getSettings().setBlockNetworkLoads(true);web.getSettings().setDomStorageEnabled(false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
-            @Override public void onPageFinished(WebView w,String url){if(url.equals("file:///android_asset/index.html")){ready=true;refresh();route();}}
+            @Override public void onPageFinished(WebView w,String url){if(url.equals("file:///android_asset/index.html")){ready=true;refresh();route();showReplacement();}}
         });
         web.addJavascriptInterface(new Bridge(),"Device");web.loadUrl("file:///android_asset/index.html");
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::back);
     }
-    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("uri",pickedUri);b.putString("name",pickedName);b.putString("mime",pickedType);b.putString("exportToken",exportToken);}
+    @Override public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("uri",pickedUri);b.putString("name",pickedName);b.putString("mime",pickedType);b.putString("exportToken",exportToken);b.putLong("replacementMessage",replacementMessage);b.putLong("replacementAt",replacementAt);b.putLong("showMessage",showMessage);}
     void js(String s){if(ready)web.evaluateJavascript(s,null);}
+    private void showReplacement(){
+        if(ready && showMessage>0){js("source("+showMessage+")");showMessage=0;}
+    }
     void refresh(){js("refresh()");}
     void route(){Intent i=getIntent();if(!ready||i==null)return;
         String widgetRoute=i.getStringExtra("widgetRoute");
@@ -85,6 +89,15 @@ public class Home extends Activity {
     @Override public void onDestroy(){ready=false;archiveWorker.shutdownNow();profileWorker.shutdownNow();if(web!=null){web.removeJavascriptInterface("Device");web.destroy();}super.onDestroy();}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     final class Bridge {
+        @JavascriptInterface public void searchHistory(int request,String term,long before){
+            archiveWorker.execute(()->{
+                JSONObject result=new JSONObject();
+                try{result.put("rows",app.org.searchMessages(term,before>0?before:Long.MAX_VALUE));}
+                catch(Exception failure){try{result.put("error","查询失败，请重试");}catch(JSONException ignored){}}
+                String response="historyResult("+request+","+JSONObject.quote(result.toString())+")";
+                runOnUiThread(()->js(response));
+            });
+        }
         @JavascriptInterface public void archivePage(int request,String raw){
             if(archiveJob!=null)archiveJob.cancel(false);
             archiveJob=archiveWorker.submit(()->{
@@ -118,7 +131,7 @@ public class Home extends Activity {
                     try(Writer out=new OutputStreamWriter(new FileOutputStream(staged),StandardCharsets.UTF_8)){out.write(p.getString("text"));}
                     p.remove("text");p.put("token",staged.getName());
                 }
-                if(op.equals("state")||op.equals("courseOverview")||op.equals("messagePage")||op.equals("messageSource")||op.equals("exportSources")||op.equals("reviewIds")){
+                if(op.equals("state")||op.equals("courseOverview")||op.equals("sessions")||op.equals("messagePage")||op.equals("messageSource")||op.equals("exportSources")||op.equals("reviewIds")){
                     response.put("value",act(op,p));
                 }else{
                     FutureTask<Object> task=new FutureTask<>(()->act(op,p));
@@ -180,17 +193,23 @@ public class Home extends Activity {
             case "checkUpdate":app.updates.check();return true;
             case "downloadUpdate":app.updates.download();return true;
             case "installUpdate":app.updates.install(this);return true;
-            case "messagePage":return o.messagePage(p.getLong("through"),50);
+            case "sessions":return o.sessions(p.optLong("before",Long.MAX_VALUE));
+            case "deleteSession":{
+                if(app.current!=null)throw new IllegalStateException("请等待本轮整理完成后删除会话");
+                app.db.deleteSession(p.getLong("session"));
+                return true;
+            }
+            case "messagePage":return o.messagePage(p.optLong("session",app.db.currentSession()),p.getLong("through"),50);
             case "messageSource":{
                 String key=Long.toString(id);
-                return o.rows("SELECT id,body,at,(SELECT MAX(id) FROM (SELECT id FROM msg WHERE id>=? ORDER BY id LIMIT 20)) AS through FROM msg WHERE id=?",key,key).optJSONObject(0);
+                return o.rows("SELECT id,body,at,session_id,(SELECT MAX(id) FROM (SELECT id FROM msg WHERE session_id=(SELECT session_id FROM msg WHERE id=?) AND id>=? ORDER BY id LIMIT 20)) AS through FROM msg WHERE id=?",key,key,key).optJSONObject(0);
             }
             case "exportSources":{
                 String category=p.optString("category");
                 String query="SELECT m.id,m.body FROM msg m WHERE m.id IN (SELECT source FROM item WHERE source>0";
                 return category.isEmpty()?o.rows(query+")"):o.rows(query+" AND category=?)",category);
             }
-            case "state":return o.snapshot(p.optLong("through",Long.MAX_VALUE),p.optInt("count",50),p.optLong("itemRevision",-1)).put("calendarGranted",PhoneCalendar.INSTANCE.allowed(this)).put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
+            case "state":return o.snapshot(p.optLong("session"),p.optLong("through",Long.MAX_VALUE),p.optInt("count",50),p.optLong("itemRevision",-1)).put("calendarGranted",PhoneCalendar.INSTANCE.allowed(this)).put("nativeTimetable",true).put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName)
                 .put("build",getPackageManager().getPackageInfo(getPackageName(),0).versionCode).put("file",pickedName).put("reduceMotion", !android.animation.ValueAnimator.areAnimatorsEnabled()).put("systemDark",
                 (getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES);
             case "courseOverview":return app.timetable.overview(p.getString("date"),p.optInt("days",1),p.optString("scheduleId"));
@@ -217,7 +236,6 @@ public class Home extends Activity {
                 JSONObject opts=p.getJSONObject("options");boolean semester=!opts.optString("semester").equals(o.options().optString("semester"));o.options(opts);
                 if(semester)for(Ledger.Item i:app.db.list("kind='course' AND done=0")){o.recurring(i,System.currentTimeMillis());app.db.save(i);Bells.sync(this,i);}break;
             }
-            case "finishProfile":if(this instanceof ModelSetup)finish();return true;
             case "listModels":case "testProfile":case "profile":{
                 boolean vision="vision".equals(p.getString("role"));
                 Keys channel=vision?app.vision:app.keys;
@@ -262,6 +280,16 @@ public class Home extends Activity {
                 break;
             }
             case "exact":if(Build.VERSION.SDK_INT>=31)startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));break;
+            case "replaceFile":{
+                JSONObject target=attachmentTarget(id);
+                if(app.current!=null)throw new IllegalStateException("请等待当前整理完成后补选");
+                if(target==null || ("ok".equals(target.optString("state")) && !target.optString("uri").isEmpty()))
+                    throw new IllegalArgumentException("原消息已处理或已删除");
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","text/*","application/pdf"});
+                replacementMessage=id;replacementAt=target.getLong("at");
+                startActivityForResult(pick,REPLACE_FILE);return true;
+            }
             case "file":{
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 if("image".equals(p.optString("kind")))pick.setType("image/*");
@@ -329,6 +357,19 @@ public class Home extends Activity {
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] result){super.onRequestPermissionsResult(request,permissions,result);
         if(request==CALENDAR_PERMISSION){finishCalendarPermission();return;}
         app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
+    private JSONObject attachmentTarget(long id)throws JSONException{
+        return app.org.rows("SELECT m.at,m.body,m.state,a.uri FROM msg m JOIN attachment a ON a.message=m.id WHERE m.role='user' AND m.id=?",Long.toString(id)).optJSONObject(0);
+    }
+    private void replaceAttachment(long id,long at,String uri,String mime,String name)throws Exception{
+        if(app.restoring || app.current!=null)throw new IllegalStateException("请在当前操作完成后重新补选");
+        JSONObject target=attachmentTarget(id);
+        if(target==null || target.getLong("at")!=at)throw new IllegalStateException("原消息已变更，请重新选择");
+        if("ok".equals(target.getString("state"))){
+            if(!target.getString("uri").isEmpty())throw new IllegalStateException("附件已补选");
+            app.org.sql().execSQL("UPDATE attachment SET uri=?,mime=?,name=? WHERE message=?",new Object[]{uri,mime,name,id});
+        }else app.send(target.getString("body"),id,uri,mime,name,false);
+        showMessage=id;refresh();showReplacement();
+    }
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
         if(req==CALENDAR_SETTINGS){finishCalendarPermission();return;}
@@ -350,13 +391,20 @@ public class Home extends Activity {
                 String notice=message;runOnUiThread(()->Toast.makeText(app,notice,Toast.LENGTH_LONG).show());
             });return;
         }
-        if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(req!=PICK && req!=REPLACE_FILE)return;
+        long target=replacementMessage,at=replacementAt;
+        if(req==REPLACE_FILE){replacementMessage=0;replacementAt=0;}
+        if(result!=RESULT_OK || data==null || data.getData()==null)return;
         Uri uri=data.getData();
         try{
-            if(req==PICK){getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                pickedUri=uri.toString();pickedType=getContentResolver().getType(uri);if(pickedType==null)pickedType="text/plain";pickedName="附件";
-                try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())pickedName=c.getString(0);}refresh();
+            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            String type=getContentResolver().getType(uri),name="附件";
+            if(type==null)type="text/plain";
+            try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                if(c!=null && c.moveToFirst() && !c.isNull(0))name=c.getString(0);
             }
+            if(req==REPLACE_FILE)replaceAttachment(target,at,uri.toString(),type,name);
+            else{pickedUri=uri.toString();pickedType=type;pickedName=name;refresh();}
         }catch(Exception e){toast("文件操作失败："+e.getMessage());}
     }
 }

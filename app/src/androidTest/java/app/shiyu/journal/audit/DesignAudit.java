@@ -5,6 +5,7 @@ import app.shiyu.journal.WidgetAudit;
 import app.van.timetable.widget.WidgetSettingsActivity;
 import app.shiyu.journal.TimetableAudit;
 import app.shiyu.journal.ScheduleChatAudit;
+import app.shiyu.journal.SessionAudit;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -59,6 +60,12 @@ public class DesignAudit extends Instrumentation {
         }
         throw new IOException("Page not ready: "+condition);
     }
+    private void tapChatControl(String selector)throws Exception{
+        JSONObject center=new JSONObject(js(app,"const r=$("+JSONObject.quote(selector)+").getBoundingClientRect();return JSON.stringify({x:(r.x+r.width/2)*devicePixelRatio,y:(r.y+r.height/2)*devicePixelRatio})"));
+        int[] origin=new int[2];app.getLocationOnScreen(origin);
+        String tap="input tap "+(origin[0]+center.getInt("x"))+" "+(origin[1]+center.getInt("y"));
+        try(var out=new android.os.ParcelFileDescriptor.AutoCloseInputStream(getUiAutomation().executeShellCommand(tap))){out.readAllBytes();}
+    }
     private void show(WebView w){
         runOnMainSync(()->{reference.setVisibility(w==reference?View.VISIBLE:View.INVISIBLE);app.setVisibility(w==app?View.VISIBLE:View.INVISIBLE);});
     }
@@ -108,6 +115,38 @@ public class DesignAudit extends Instrumentation {
             SystemClock.sleep(120);
         }
         throw new IOException("Missing control: "+label+" in "+owner);
+    }
+    private void selectDocument(String name)throws Exception{
+        var ui=getUiAutomation();
+        String last="";
+        for(int n=0;n<32;n++){
+            var root=ui.getRootInActiveWindow();
+            if(root==null || !String.valueOf(root.getPackageName()).contains("documentsui")){
+                if(!last.isEmpty())return;
+                SystemClock.sleep(250);continue;
+            }
+            for(var node:root.findAccessibilityNodeInfosByText(name)){
+                if(!name.contentEquals(String.valueOf(node.getText())) || !node.isVisibleToUser())continue;
+                SystemClock.sleep(450);
+                android.graphics.Rect bounds=new android.graphics.Rect();
+                node.getBoundsInScreen(bounds);
+                StringBuilder path=new StringBuilder();
+                boolean clicked=false;
+                for(var target=node;target!=null;target=target.getParent()){
+                    path.append(target.getViewIdResourceName()).append('/').append(target.isEnabled()).append('/').append(target.isClickable()).append(' ');
+                    if(!clicked && target.isEnabled() && target.isClickable())
+                        clicked=target.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                }
+                last=path+" "+bounds;
+                if(!clicked || n%2==1){
+                    try(var input=ui.executeShellCommand("input tap "+bounds.centerX()+" "+bounds.centerY())){}
+                }
+                SystemClock.sleep(700);
+                break;
+            }
+            if(last.isEmpty())SystemClock.sleep(180);
+        }
+        throw new IOException("File was not selected: "+last);
     }
     private void verifyCalendarEntry(Activity home)throws Exception{
         var prefs=home.getSharedPreferences("zhili",0);
@@ -172,23 +211,6 @@ public class DesignAudit extends Instrumentation {
         ready(app,"document.visibilityState==='visible'");
     }
 
-    private void verifyTimetableSetup(app.shiyu.journal.Shiyu application)throws Exception{
-        Intent open=new Intent(getTargetContext(),app.van.timetable.ai.AssistantActivity.class);
-        Activity assistant=startActivitySync(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        ActivityMonitor monitor=addMonitor(application.textSetupIntent().getComponent().getClassName(),null,false);
-        try{
-            onScreen("管理 API 配置",true);
-            onScreen("配置文本模型",true);
-            Activity setup=waitForMonitorWithTimeout(monitor,6000);
-            if(setup==null)throw new IOException("Missing shared editor");
-            AtomicReference<WebView> editor=new AtomicReference<>();
-            runOnMainSync(()->editor.set(findWeb(setup.getWindow().getDecorView())));
-            ready(editor.get(),"document.querySelector('#sheet')?.open && document.querySelector('[name=model]')?.value==='fixture-text'");
-            js(editor.get(),"document.querySelector('[name=model]').value='fixture-reopened';document.querySelector('#sheetForm').requestSubmit()");
-            onScreen("fixture-reopened",false);
-            if(!setup.isFinishing())throw new IOException("Settings did not return to timetable");
-        }finally{removeMonitor(monitor);runOnMainSync(assistant::finish);}
-    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
@@ -207,6 +229,111 @@ public class DesignAudit extends Instrumentation {
             runOnMainSync(()->{app=findWeb(home.getWindow().getDecorView());frame=(FrameLayout)app.getParent();});
             ready(app,"typeof S!=='undefined'&&!!S.version");
             if(agenda!=null){
+                if(agenda.equals("chat-toolbar") || agenda.equals("chat-toolbar-before")){
+                    boolean before=agenda.endsWith("-before");
+                    js(app,"currentChat();refresh();nav('chat')");
+                    JSONArray widths=new JSONArray();
+                    int originalWidth=app.getWidth();
+                    for(int dp:new int[]{320,360}){
+                        int width=Math.min(originalWidth,Math.round(dp*home.getResources().getDisplayMetrics().density));
+                        runOnMainSync(()->{var params=app.getLayoutParams();params.width=width;app.setLayoutParams(params);});
+                        ready(app,"Math.abs(innerWidth-"+dp+")<=1");
+                        String controls=before?"$('#view-chat .chat-header').querySelectorAll('button,select').length+$('#view-chat .quick-tools').children.length":"$('#view-chat .chat-header').querySelectorAll('button').length+1";
+                        String metrics=js(app,"const rect=s=>Math.round($(s).getBoundingClientRect().height);return JSON.stringify({width:innerWidth,header:rect('.chat-header'),composer:rect('#chatComposer'),messages:rect('#chatMessages'),tools:"+controls+"})");
+                        widths.put(new JSONObject(metrics));
+                        if(!before){
+                            js(app,asset("chat-toolbar.js"));
+                            ready(app,"window.toolbarVerified===true");
+                        }
+                    }
+                    if(!before){
+                        for(String picker:new String[]{"image","chooseFile"}){
+                            js(app,"$('[data-a=chatMaterials]').click();sheet.querySelector('[data-a="+picker+"]').click()");
+                            ready(app,"document.visibilityState==='hidden'");
+                            getUiAutomation().waitForIdle(250,3500);
+                            getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+                            ready(app,"document.visibilityState==='visible' && !sheet.open && tab==='chat'");
+                        }
+                        tapChatControl("#input");
+                        ready(app,"document.activeElement===$('#input')");
+                        js(app,"$('#input').value='键盘测试'");
+                        int ime=0;
+                        for(int i=0;i<35 && ime==0;i++){
+                            SystemClock.sleep(120);
+                            ime=app.getRootWindowInsets().getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                        }
+                        if(ime<=0)throw new IOException("Keyboard did not open");
+                        SystemClock.sleep(400);
+                        int[] pos=new int[2];app.getLocationInWindow(pos);
+                        int windowHeight=home.getWindow().getDecorView().getHeight();
+                        int sendBottom=pos[1]+Integer.parseInt(js(app,"return Math.ceil($('.send-btn').getBoundingClientRect().bottom*devicePixelRatio)"));
+                        if(sendBottom>windowHeight-ime+2)throw new IOException("Composer under keyboard: "+sendBottom+" > "+(windowHeight-ime));
+                        tapChatControl(".add-material");
+                        ready(app,"sheet.open && $('#sheetTitle').textContent==='添加资料' && $('#input').value==='键盘测试'");
+                        js(app,"closeSheet()");
+                        result.putString("keyboard","send and add above IME; tapped add with keyboard open and preserved draft");
+                        runOnMainSync(()->home.getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(app.getWindowToken(),0));
+                        js(app,"$('#input').value='';$('#input').blur()");
+                    }
+                    runOnMainSync(()->{var params=app.getLayoutParams();params.width=originalWidth;app.setLayoutParams(params);});
+                    result.putString("chatToolbar",widths.toString());finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("improvements")){
+                    try(var f=new app.shiyu.journal.ImprovementAudit(home)){
+                        f.arrange();
+                        js(app,"currentChat();refresh();nav('chat');action('batch')");
+                        ready(app,"sheet.querySelectorAll('[name=choice]').length===1 && sheet.querySelector('[name=choice]:checked').value==='"+f.newCard+"'");
+                        js(app,"sheet.querySelector('[data-a=batchAll]').click()");
+                        ready(app,"sheet.querySelector('[value=\\\""+f.oldCard+"\\\"]').checked===false && sheet.querySelector('[value=\\\""+f.newCard+"\\\"]').checked");
+                        js(app,"closeSheet();action('sessionHistory');sheet.querySelector('[data-a=searchHistory]').click();$('#sheetForm').elements.historyTerm.value="+JSONObject.quote(f.token)+";$('#sheetForm').requestSubmit()");
+                        ready(app,"$('#historyHits').querySelectorAll('[data-a=source]').length===40 && !!$('#historyHits mark')");
+                        js(app,"$('#historyHits .more-hits').click()");
+                        ready(app,"!!$('#historyHits [data-id=\\\""+f.success+"\\\"]')");
+                        js(app,"$('#historyHits [data-id=\\\""+f.success+"\\\"]').click()");
+                        ready(app,"!sheet.open && !$('#historyFooter').hidden && $('#msg-"+f.success+"').classList.contains('focused')");
+                        f.beforePicker();
+                        boolean cancelledPicker=false;
+                        for(long id:new long[]{f.success,f.success,f.failed}){
+                            js(app,"$('#msg-"+id+" [data-a=replaceFile]').click()");
+                            ready(app,"document.visibilityState==='hidden'");
+                            if(id==f.success && !cancelledPicker){
+                                getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+                                ready(app,"document.visibilityState==='visible'");f.verifyFile(id,false,false);cancelledPicker=true;
+                            }else{
+                                selectDocument(f.fileName);
+                                ready(app,"document.visibilityState==='visible' && !S.busy && !!$('#msg-"+id+" [data-a=sourceFile]')");
+                                f.verifyFile(id,true,id==f.failed);
+                            }
+                        }
+                    }
+                    result.putString("improvements","current and all draft selection, paged cross-session search and jump, context limit retry, explicit item, oversized input, HTTP 400, picker cancellation, reattach without duplicate, failed attachment retry passed");
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("seed-sessions")){
+                    SessionAudit.seedLegacy(home);
+                    result.putString("legacy","seeded v9 database and v1 backup");
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("sessions")){
+                    try(var fixture=new SessionAudit(home)){
+                        fixture.arrange();
+                        js(app,"refresh();nav('chat');$('#input').value="+JSONObject.quote(fixture.prompt())+";action('send')");
+                        ready(app,"!S.busy && S.messages.length===2 && S.messages[1].role==='assistant'");
+                        fixture.verifyBoundary();fixture.verifyBackup();
+                        js(app,"action('sessionHistory');sheet.querySelector('.session-open[data-id=\""+fixture.previous+"\"]').click()");
+                        ready(app,"!$('#historyFooter').hidden && main.textContent.includes("+JSONObject.quote(fixture.secret)+") && main.textContent.includes('history-test.txt')");
+                        js(app,"action('currentChat');source(byId("+fixture.archivedId+").source)");
+                        ready(app,"!$('#historyFooter').hidden && !!main.querySelector('.focused')");
+                        js(app,"action('sessionHistory');action('confirmSessionDelete',"+fixture.previous+");sheet.querySelector('[data-a=sessionHistory]').click()");
+                        ready(app,"!!sheet.querySelector('.session-open[data-id=\""+fixture.previous+"\"]')");
+                        js(app,"action('confirmSessionDelete',"+fixture.previous+");sheet.querySelector('[data-a=deleteSession]').click();closeSheet()");
+                        fixture.verifyDeleteAndSize();
+                        js(app,"action('scheduleTools')");
+                        ready(app,"!sheet.textContent.includes('AI 课程助手') && !!sheet.querySelector('[data-id=import]')");
+                    }
+                    result.putString("sessions","upgrade, v1/v2 backups, automatic rotation, isolated model request, history and source navigation, cancel/delete and preserved archives passed");
+                    finish(Activity.RESULT_OK,result);return;
+                }
                 if(agenda.equals("schedule-chat") || agenda.equals("phone-calendar")){
                     boolean phone=agenda.equals("phone-calendar");
                     if(phone)verifyCalendarEntry(home);
@@ -445,7 +572,6 @@ public class DesignAudit extends Instrumentation {
                     }
                     fixture.verify();
                     if(checkAlarm)result.putString("reminder","matching notification after leaving app for launcher");
-                    verifyTimetableSetup(application);
                     result.putString("profile",report);
                 }
                 finish(Activity.RESULT_OK,result);return;
@@ -480,7 +606,7 @@ public class DesignAudit extends Instrumentation {
             page("归档","switchTab('archive')","S.items=S.items.filter(i=>auditArchiveIds.includes(i.id));nav('archive')",
                 ".view.active .page-header|.search-box|.chip-strip|.cat-chip.active|.archive-card|.type-badge|.bottom-nav");
             page("对话","switchTab('chat')","S.items=auditItems;nav('chat')",
-                ".chat-header|.persona-select|.chat-messages|.msg-row.user .msg-bubble|.extract-card|.quick-tools|.composer-row|.bottom-nav");
+                ".chat-header|.chat-messages|.msg-row.user .msg-bubble|.extract-card|.composer-row|.bottom-nav");
             page("设置","switchTab('settings')","nav('settings')",
                 ".view.active .page-header|.settings-profile|.settings-group-title|.settings-card|.settings-item|.toggle|.bottom-nav");
             page("深色首页","document.documentElement.dataset.theme='dark';switchTab('today')","S.options.theme='dark';nav('today')",

@@ -37,7 +37,7 @@ final class Media {
         }else{
             try(InputStream in=c.getContentResolver().openInputStream(file);ByteArrayOutputStream buf=new ByteArrayOutputStream()){
                 byte[] bytes=new byte[4096];int n;
-                while((n=in.read(bytes))!=-1){if(buf.size()+n>100000)throw new IllegalArgumentException("文本过长，每次最多 100 KB");buf.write(bytes,0,n);}
+                while((n=in.read(bytes))!=-1){if(buf.size()+n>100000)throw new IllegalArgumentException("文本过长，请分段发送，每次最多 100 KB");buf.write(bytes,0,n);}
                 return new Input(new String(buf.toByteArray(),StandardCharsets.UTF_8),pictures);
             }
         }
@@ -65,7 +65,8 @@ final class Media {
                 String raw=new String(out.toByteArray(),encoding);
                 if(!type.startsWith("text/plain"))raw=android.text.Html.fromHtml(raw.replaceAll("(?is)<(script|style)\\b[^>]*>.*?</\\1\\s*>"," "),android.text.Html.FROM_HTML_MODE_COMPACT).toString();
                 if(raw.trim().isEmpty())throw new IllegalArgumentException("未读取到网页正文，请直接粘贴");
-                return "来源网页 "+address+"\n"+Mind.clip(raw.trim(),24000);
+                if(raw.trim().length()>ModelContext.LIMIT)throw new IllegalArgumentException(ModelContext.TOO_LONG);
+                return "来源网页 "+address+"\n"+raw.trim();
             }
         }finally{job.detach();conn.disconnect();}
     }

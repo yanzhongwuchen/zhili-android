@@ -159,12 +159,6 @@ internal fun VanNavHost(env: VanNavHostEnv) {
                 ?: Missing(nav)
         VanRoute.Appearance -> TimetableDisplay(state.preferences, vm)
         VanRoute.Notifications -> NotificationSettings(state.preferences, vm)
-        is VanRoute.AiAssistant -> AiAssistantScreen(active, state.preferences, vm, route.notice) { source ->
-            vm.documentDrafts.clear()
-            vm.documentSource.value = source
-            nav("document")
-        }
-
         VanRoute.Backup ->
             BackupScreen(
                 active = active,

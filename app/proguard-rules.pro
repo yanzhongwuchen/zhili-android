@@ -10,9 +10,6 @@
 -keep class app.van.timetable.system.DocumentFiles { *; }
 -keep class app.van.timetable.system.ImportedFile { *; }
 -keep class app.van.timetable.system.Scheduler { *; }
--keep class app.van.timetable.ai.AiApi { *; }
--keep class app.van.timetable.ai.ApiConfig { *; }
--keep class app.van.timetable.ai.Task { *; }
 -keep class app.van.timetable.ai.ChatReply { *; }
 # Kotlin entry points called directly by the separately compiled course-import audit.
 -keep class app.van.timetable.system.DocumentSource { *** getPages(...); }

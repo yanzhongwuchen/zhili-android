@@ -13,6 +13,15 @@ class PublicHolidaysTest {
         assertEquals(9,days.size)
         assertTrue(PublicHolidays.localAnswer("2027年春节放假几天？",today)!!.contains("9天"))
     }
+    @Test fun weekendsAndCrossYearRanges(){
+        for(word in listOf("周末","本周末","这周末"))
+            assertEquals("2026-12-05 至 2026-12-06",ScheduleLanguage.dateLabel(ScheduleLanguage.dates(word,today)))
+        assertEquals("2026-12-12 至 2026-12-13",ScheduleLanguage.dateLabel(ScheduleLanguage.dates("下个周末",today)))
+        for(text in listOf("明年12月31日到1月2日","2027年12月31日至2028年1月2日","2027-12-31 ~ 01-02"))
+            assertEquals("2027-12-31 至 2028-01-02",ScheduleLanguage.dateLabel(ScheduleLanguage.dates(text,today)))
+        assertTrue(ScheduleLanguage.dates("2027年12月31日至2027年1月2日",today).isEmpty())
+        assertEquals("2026-12-04、2026-12-07",ScheduleLanguage.dateLabel(ScheduleLanguage.dates("12月4日和12月7日",today)))
+    }
     @Test fun workdayAndMakeup(){
         assertEquals(listOf(LocalDate.of(2027,2,14)),ScheduleLanguage.dates("春节后第一个工作日提醒我",today))
         assertEquals(listOf(LocalDate.of(2026,10,10)),ScheduleLanguage.dates("下一个工作日",LocalDate.of(2026,10,9)))

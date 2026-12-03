@@ -48,18 +48,6 @@ public class Shiyu extends app.shiyu.journal.ScheduleApplication {
     final Handler main=new Handler(Looper.getMainLooper());
     Runnable observer;
     private int alarmAccess=-1;
-    @Override public android.content.Intent textSetupIntent(){return new android.content.Intent(this,ModelSetup.class);}
-    @Override public app.van.timetable.ai.ApiConfig readTextChannel() throws Exception {
-        synchronized(keys){
-            if(!keys.active())return null;
-            Keys.Connection channel=keys.connection();
-            return new app.van.timetable.ai.ApiConfig(channel.endpoint().toExternalForm(),channel.model(),channel.token());
-        }
-    }
-    @Override public void saveTextChannel(app.van.timetable.ai.ApiConfig profile) throws Exception {
-        keys.save(profile.endpoint().toExternalForm(),profile.getModel(),profile.getKey(),true);
-    }
-    @Override public void clearTextChannel() throws Exception { keys.save(keys.base(),keys.model(),"",false); }
     void refreshAlarms(){
         int access=(Bells.permitted(this)?1:0) | (Bells.precise(this)?2:0);
         if(access==alarmAccess)return;
@@ -80,9 +68,15 @@ public class Shiyu extends app.shiyu.journal.ScheduleApplication {
     synchronized void send(String body,long retry,String uri,String mime,String name,boolean organize) {
         if(restoring)throw new IllegalStateException("请先完成换机恢复");
         if(current!=null)throw new IllegalStateException("上一条消息仍在整理");
-        long turn=retry!=0?retry:db.message("user",body,"pending");
-        db.status(turn,"pending");
-        if(!uri.isEmpty())org.sql().execSQL("INSERT OR REPLACE INTO attachment VALUES(?,?,?,?)",new Object[]{turn,uri,mime,name});
+        final long turn;
+        SQLiteDatabase sql=org.sql();
+        sql.beginTransaction();
+        try{
+            turn=retry!=0?retry:db.beginTurn(body,organize && body.equals("请批量整理近期对话中尚未归档、尚未生成待确认卡的事项。"));
+            db.status(turn,"pending");
+            if(!uri.isEmpty())sql.execSQL("INSERT OR REPLACE INTO attachment VALUES(?,?,?,?)",new Object[]{turn,uri,mime,name});
+            sql.setTransactionSuccessful();
+        }finally{sql.endTransaction();}
         boolean remote=keys.active();
         Generation job=new Generation(turn,"正在整理");
         current=job;
@@ -124,7 +118,7 @@ public class Shiyu extends app.shiyu.journal.ScheduleApplication {
         try {
             sql.beginTransaction();
             try {
-                long replyId=db.message("assistant",result.reply(),"ok");
+                long replyId=db.message(db.sessionOf(turn),"assistant",result.reply(),"ok");
                 if(result.archiveMatches()!=null){
                     sql.execSQL("UPDATE msg SET archive_turn=? WHERE id=?",new Object[]{turn,replyId});
                     for(long id:result.archiveMatches())

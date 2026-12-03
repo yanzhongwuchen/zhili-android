@@ -4,12 +4,9 @@ import android.content.SharedPreferences;
 import android.content.Context;
 import android.app.Notification;
 import android.app.NotificationManager;
-import app.van.timetable.ai.AiApi;
-import app.van.timetable.ai.Task;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -23,6 +20,34 @@ public final class ProfileFixture implements AutoCloseable {
     private final Map<String,Map<String,?>> previous=new HashMap<>();
     private volatile Throwable failure;
     private volatile JSONArray scheduleRequest;
+    private int budgetCalls, rejectedCalls, fileCalls, archiveLimitCalls, archiveFirstSize;
+    private int firstSize;
+    private String requiredTitle;
+    private String firstPrompt;
+    void verifyBudget(long turn,long oldItem)throws Exception{
+        requiredTitle=app.db.get(oldItem).title;
+        String text=marker+"预算 #"+oldItem;
+        long requestTurn=app.db.message(app.db.sessionOf(turn),"user",text,"ok");
+        Mind.Result result=Mind.ask(app.keys,app.db,text,requestTurn,"",null,false);
+        if(!result.reply().equals("缩短成功") || budgetCalls!=2)throw new AssertionError("budget retry");
+        String archiveQuestion="保研材料清单"+marker+"归档预算";
+        Mind.Result lookup=Mind.ask(app.keys,app.db,"查归档："+archiveQuestion,turn,"",null,false);
+        if(archiveLimitCalls!=2 || lookup.archiveMatches()==null || !lookup.archiveMatches().contains(oldItem) || !lookup.reply().equals("归档缩短成功"))
+            throw new AssertionError("archive retry");
+        try{Mind.ask(app.keys,app.db,"字".repeat(25000),turn,"",null,false);throw new AssertionError("oversize accepted");}
+        catch(IllegalArgumentException e){if(!e.getMessage().contains("分段"))throw e;}
+        try{Mind.ask(app.keys,app.db,marker+"普通400",turn,"",null,false);throw new AssertionError("400 accepted");}
+        catch(IOException e){if(rejectedCalls!=1 || !e.getMessage().contains("400"))throw e;}
+    }
+    int fileCalls(){return fileCalls;}
+    boolean sentHistory(String body)throws JSONException{
+        if(scheduleRequest==null)throw new AssertionError("no captured request");
+        for(int i=0;i<scheduleRequest.length();i++){
+            JSONObject message=scheduleRequest.getJSONObject(i);
+            if(body.equals(message.optString("content")))return true;
+        }
+        return false;
+    }
     public String scheduleSummary() throws JSONException {
         if(scheduleRequest==null)throw new AssertionError("no captured schedule query");
         for(int n=0;n<scheduleRequest.length();n++){
@@ -37,7 +62,7 @@ public final class ProfileFixture implements AutoCloseable {
     private final String emptyBatchCommand="明天下午三点提醒我交实验报告"+marker;
     private volatile int emptyBatches;
     private volatile int reminderAnswers,reminderCorrections;
-    private volatile boolean image,chat,course,scopeChecked;
+    private volatile boolean image,chat,scopeChecked;
     private volatile int firstReplies, corrections, proseRequests, httpFailures, validRequests;
     private final boolean checkAlarm;
 
@@ -123,11 +148,33 @@ public final class ProfileFixture implements AutoCloseable {
                             String url=parts.getJSONObject(1).getJSONObject("image_url").getString("url");
                             if(!url.startsWith("data:image/png;base64,")||messages.length()!=1)throw new AssertionError("synthetic image");
                             image=true;answer="蓝色";
+                        }else if(prompt instanceof String body && body.startsWith(marker+"预算 #")){
+                            int size=0;
+                            for(int i=0;i<messages.length();i++)size+=messages.getJSONObject(i).getString("content").length();
+                            if(size>ModelContext.LIMIT || !messages.getJSONObject(0).getString("content").contains(requiredTitle))
+                                throw new AssertionError("lost explicit item or exceeded limit");
+                            if(++budgetCalls==1){
+                                firstPrompt=body;firstSize=size;status=400;
+                                data.put("error",new JSONObject().put("code","context_length_exceeded"));
+                            }else if(budgetCalls!=2 || !body.equals(firstPrompt) || size>=firstSize)
+                                throw new AssertionError("same context sent again");
+                            answer="{\"reply\":\"缩短成功\",\"items\":[]}";
+                        }else if((marker+"普通400").equals(prompt)){rejectedCalls++;status=400;answer="";
+                        }else if(prompt instanceof String body && body.startsWith(marker+"补选重试\n")){
+                            if(!body.contains("synthetic attachment"))throw new AssertionError("selected file missing");
+                            fileCalls++;answer=new JSONObject().put("reply",marker+"重试成功")
+                                .put("items",new JSONArray().put(new JSONObject().put("title",marker+"补选整理卡").put("kind","note"))).toString();
                         }else if(prompt instanceof String lookup && lookup.startsWith("{") && new JSONObject(lookup).has("匹配记录")){
+                            if(new JSONObject(lookup).getString("问题").equals("保研材料清单"+marker+"归档预算")){
+                                if(++archiveLimitCalls==1){archiveFirstSize=lookup.length();status=422;data.put("error",new JSONObject().put("code","context_length_exceeded"));}
+                                else if(archiveLimitCalls!=2 || lookup.length()>=archiveFirstSize)throw new AssertionError("archive request did not shrink");
+                                answer="归档缩短成功";
+                            }else{
                             if(messages.length()!=2 || !lookup.contains("保研材料清单"+marker) || lookup.contains("无关占位"))
                                 throw new AssertionError("archive search included wrong context");
                             answer=new JSONObject().put("reply","已找到旧清单。"+marker)
                                 .put("items",new JSONArray().put(new JSONObject().put("kind","task").put("title","不可保存"))).toString();
+                            }
                         }else if(prompt instanceof String text && text.contains(marker+"问课")){
                             scheduleRequest=messages;
                             answer=new JSONObject().put("reply",marker+"核对完成").put("items",new JSONArray()).toString();
@@ -166,7 +213,7 @@ public final class ProfileFixture implements AutoCloseable {
                         else if((marker+"拒答").equals(prompt)){httpFailures++;answer="";
                         }else if("仅回复 OK。".equals(prompt)){
                             if(messages.length()!=1)throw new AssertionError("test history");answer="OK";
-                        }else{course=true;answer="课表回环回复";}
+                        }else{throw new AssertionError("unexpected request");}
                         Object content="OK".equals(answer)?answer:new JSONArray().put(new JSONObject().put("type","text").put("text",answer));
                         JSONObject message=new JSONObject().put("content",content);
                         if((marker+"拒答").equals(prompt))message.put("refusal","fixture refusal");
@@ -178,14 +225,11 @@ public final class ProfileFixture implements AutoCloseable {
                 out.write(("HTTP/1.1 "+status+" Fixture\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+payload.length+"\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                 out.write(payload);out.flush();
             }
-        }catch(Throwable e){if(!server.isClosed())failure=e;}
+        }catch(Throwable e){if(!server.isClosed()){failure=e;android.util.Log.e("ProfileFixture","Synthetic provider failed",e);}}
     }
     public void verify()throws Exception{
         if(failure!=null)throw new AssertionError("fixture",failure);
-        var config=app.readTextChannel();
-        if(config==null||!config.getModel().equals("fixture-text"))throw new AssertionError("shared channel");
-        String result=AiApi.INSTANCE.request(config,Task.Question,"测试课表","",LocalDate.now(),url -> {try{return (HttpURLConnection)url.openConnection();}catch(IOException e){throw new java.io.UncheckedIOException(e);}});
-        if(!"课表回环回复".equals(result)||!course||!chat||!image||!scopeChecked)throw new AssertionError("provider flow");
+        if(!chat||!image||!scopeChecked)throw new AssertionError("provider flow");
         if(firstReplies!=1||corrections!=1)throw new AssertionError("duplicate organization request");
         if(reminderAnswers!=2||reminderCorrections!=2||!app.db.hasOpenTitle(recoveredTitle))
             throw new AssertionError("recovered reminder or duplicate check");

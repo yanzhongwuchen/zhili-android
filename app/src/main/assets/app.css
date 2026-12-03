@@ -648,38 +648,36 @@
 
     /* AI Chat View */
     .chat-header {
-      padding: 8px 14px 10px;
-      background: var(--bg-app);
-      border-bottom: 1px solid var(--border-subtle);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-shrink: 0;
-    }
-    .persona-select {
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text-primary);
-      border-radius: 10px;
-      padding: 5px 8px;
-      font-size: 12.5px;
-      font-weight: 600;
-      outline: none;
-    }
-    .model-pill {
-      font-size: 10.5px;
-      color: var(--text-secondary);
-      margin-top: 3px;
+      flex: none;
       display: flex;
       align-items: center;
       gap: 4px;
+      padding: 3px 12px 3px 16px;
+      background: var(--bg-app);
+      border-bottom: 1px solid var(--border-subtle);
     }
-    .model-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--success);
+    #chatTitle { flex: 1; min-width: 0; font-size: 19px; line-height: 1.25; }
+    .chat-icon, #chatSchedule {
+      min-height: 44px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      cursor: pointer;
     }
+    .chat-icon { width: 44px; flex: none; font-size: 15px; letter-spacing: 1px; }
+    #chatSchedule { padding: 0 8px; font-size: 13px; font-weight: 600; }
+    #chatSchedule[data-shared="true"] { color: var(--accent); }
+    .chat-icon:active, #chatSchedule:active { background: var(--accent-soft); }
+    .history-footer { padding: 10px 14px 92px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 13px; }
+    .history-footer[hidden], #chatComposer[hidden], #chatSchedule[hidden] { display: none; }
+    .session-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border-subtle); }
+    .session-open { flex: 1; min-width: 0; padding: 12px 0; text-align: start; color: var(--text-primary); }
+    .session-open strong, .session-open small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #historyHits .session-open strong { white-space: normal; overflow-wrap: anywhere; }
+    #historyHits mark { color: var(--text-primary); background: var(--accent-soft, rgba(112, 138, 248, .25)); }
+    .session-open small { margin-top: 4px; color: var(--text-secondary); }
     .chat-messages {
       flex: 1;
       overflow-y: auto;
@@ -792,14 +790,8 @@
       border-top: 1px solid var(--border-subtle);
       flex-shrink: 0;
     }
-    .quick-tools {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 8px;
-      scrollbar-width: none;
-    }
-    .quick-tools::-webkit-scrollbar { display: none; }
+    .archive-sources { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+    .archive-sources::-webkit-scrollbar { display: none; }
     .tool-chip {
       border: 1px solid var(--border);
       background: var(--bg-card);
@@ -818,8 +810,15 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 22px;
-      padding: 6px 6px 6px 14px;
+      padding: 2px;
     }
+    .composer-row .add-material { border-radius: 50%; font-size: 24px; font-weight: 400; }
+    #attachment .tool-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+    #attachment .tool-chip span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .chat-action-list .settings-item { min-height: 48px; }
+    .chat-action-list .settings-sub:empty { display: none; }
+    #sheet:modal, #sheet::backdrop { overscroll-behavior: contain; }
+    #sheet::backdrop { overflow: hidden; }
     .composer-row input {
       flex: 1;
       border: none;
@@ -829,8 +828,9 @@
       outline: none;
     }
     .send-btn {
-      width: 34px;
-      height: 34px;
+      flex: none;
+      width: 44px;
+      height: 44px;
       border-radius: 999px;
       border: none;
       background: var(--accent);

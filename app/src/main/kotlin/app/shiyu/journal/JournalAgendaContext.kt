@@ -18,7 +18,7 @@ internal fun journalAgenda(db: Ledger, dates: List<LocalDate>, zone: ZoneId): St
     """.trimIndent()
     val args=arrayOf(until.toString(),first.toString(),first.atStartOfDay(zone).toInstant().toEpochMilli().toString(),
         until.atStartOfDay(zone).toInstant().toEpochMilli().toString())
-    appendLine("未完成日程与待办（手机时区 $zone），查询日期：" + dates.joinToString("、"))
+    appendLine("未完成日程与待办（手机时区 $zone），查询日期：" + ScheduleLanguage.dateLabel(dates))
     var count=0
     db.readableDatabase.rawQuery(query,args).use { rows ->
         while(rows.moveToNext()){
