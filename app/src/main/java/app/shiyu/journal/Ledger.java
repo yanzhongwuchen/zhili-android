@@ -48,6 +48,14 @@ final class Ledger extends SQLiteOpenHelper {
             notified=c.getInt(8)!=0; version=c.getLong(9);
             metadata=c.getString(c.getColumnIndexOrThrow("metadata"));
         }
+        void setArchivedAt(long timestamp) {
+            JSONObject fields=Organizer.object(metadata);
+            try {
+                if(timestamp>0)fields.put("archivedAt",timestamp);
+                else fields.remove("archivedAt");
+            } catch(org.json.JSONException ex) { throw new IllegalStateException(ex); }
+            metadata=fields.toString();
+        }
         ContentValues values() {
             ContentValues v=new ContentValues();
             v.put("title",title); v.put("detail",detail); v.put("category",category); v.put("kind",kind);
@@ -302,11 +310,15 @@ final class Ledger extends SQLiteOpenHelper {
     Item get(long id) { List<Item> rows=list("id=?",String.valueOf(id)); return rows.isEmpty()?null:rows.get(0); }
     long save(Item item) {
         SQLiteDatabase db=getWritableDatabase();
-        if(item.id==0) item.id=db.insertOrThrow("item",null,item.values());
+        if(item.id==0) {
+            item.setArchivedAt(System.currentTimeMillis());
+            item.id=db.insertOrThrow("item",null,item.values());
+        }
         else {
             // A notification can arrive while the editor is open or while the model is replying.
             Item current=get(item.id);
             if(current==null || current.version!=item.version) throw new IllegalStateException("事项刚被修改，请重新打开后再试。");
+            item.setArchivedAt(Organizer.object(current.metadata).optLong("archivedAt"));
             item.notified=current.due==item.due && current.notified;
             if(db.update("item",item.values(),"id=? AND version=?",new String[]{""+item.id,""+item.version})!=1)
                 throw new IllegalStateException("事项刚被修改，请重新打开后再试。");

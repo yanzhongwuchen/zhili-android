@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JournalReleasesTest {
-    private val repo = "https://github.com/yanzhongwuchen/zhili-android/releases"
+    private val repo = "https://github.com/vanvan-program/zhili-android/releases"
     private fun release(version: String) = """
         {"tag_name":"v$version","html_url":"$repo/tag/v$version","assets":[{
           "name":"zhili-$version.apk","size":1234,"digest":"sha256:${"ab".repeat(32)}",

@@ -318,7 +318,7 @@ public class Home extends Activity {
                 exportToken=p.getString("token");return true;
             }
             case "theme":{
-                boolean dark=p.optBoolean("dark");int bg=Color.parseColor(dark?"#0D1117":"#F7F8FA");((View)web.getParent()).setBackgroundColor(bg);
+                boolean dark=p.optBoolean("dark");int bg=Color.parseColor(dark?"#0B0E14":"#F4F6F9");((View)web.getParent()).setBackgroundColor(bg);
                 getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);return true;
             }
             default:throw new IllegalArgumentException("未知操作");

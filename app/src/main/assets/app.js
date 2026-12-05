@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s), main=$('#chatMessages'),sheet=$('#sheet');
 const kinds={task:'待办',event:'日程',course:'课程',idea:'灵感',note:'笔记',habit:'习惯',checklist:'清单'};
-const tabs={today:'今日',course:'日程',chat:'AI 对话',archive:'归档',settings:'设置'};
+const tabs={today:'今日',course:'日程',chat:'对话',archive:'归档',settings:'设置'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(label,action,id='',cls='link')=>`<button type="button" class="${cls}" data-a="${action}" data-id="${esc(id)}">${esc(label)}</button>`;
 const box=html=>`<div class="card">${html}</div>`, empty=t=>`<p class="empty">${esc(t)}</p>`;
@@ -173,7 +173,7 @@ function send(batch=false){const input=$('#input');let body=input.value.trim();
  const previousSession=S.currentSession;
  currentChat();
  if(!body&&!S.file)throw Error('请输入要整理的内容');if(replyTarget&&byId(replyTarget))body=`关于事项 #${replyTarget}「${byId(replyTarget).title}」：${body}`;
- batchRequested=batch||!!S.file;api('send',{body,batch});input.value='';input.blur();replyTarget=0;refresh();main.scrollTop=main.scrollHeight;
+ batchRequested=batch||!!S.file;api('send',{body,batch});input.value='';resizeComposer();input.blur();replyTarget=0;refresh();main.scrollTop=main.scrollHeight;
  if(S.currentSession!==previousSession)notify("已自动开始新会话，之前的消息可在历史会话查看");
 }
 function batchPanel(all=false){
@@ -193,6 +193,11 @@ function action(act,id=''){
  switch(act){
  case 'close':closeSheet();break;
  case 'nav':nav(id);break;
+ case 'completed':showCompleted=!showCompleted;renderToday();break;
+ case 'todayMore':modal('今日',setting('桌面小组件','','widget')+setting('切换深浅色','','quickTheme'),btn('关闭','close','','secondary'));break;
+ case 'archiveNew':modal('新建',setting('手动新建记录','','manual')+setting('新建分类','','editCategory'),btn('取消','close','','secondary'));break;
+ case 'archiveMode':aiSearch=id==='ai';renderArchive();$('#search').focus();break;
+ case 'clearQuery':terms='';renderArchive();$('#search').focus();break;
  case 'fullCourse':closeSheet();api('openTimetable',{route:id||'schedules',scheduleId:agendaSchedule||''});break;
  case 'scheduleTools':scheduleTools();break;
  case 'agendaToday':weekOffset=0;selectedWeekday=(day().getDay()+6)%7;draw();break;
@@ -232,7 +237,7 @@ function action(act,id=''){
  case 'earlier':showEarlier();break;
  case 'latestChat':chatThrough=null;chatLimit=50;refresh();main.scrollTop=main.scrollHeight;break;
  case 'moreArchive':appendArchivePage();break;
- case 'example':$('#input').value='明天下午三点提醒我交实验报告';$('#input').focus();break;
+ case 'example':if(!$('#input').value)$('#input').value='明天下午三点提醒我交实验报告';resizeComposer();$('#input').focus();break;
  case 'send':send();break;
  case 'stop':batchRequested=false;mutate('stop',{id:Number(id)});break;
  case 'retry':chatThrough=null;mutate('send',{retry:Number(id)});break;
@@ -254,11 +259,21 @@ function action(act,id=''){
  }}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;try{action(b.dataset.a,b.dataset.id)}catch(error){notify(error.message)}});
 $('#sheetForm').addEventListener('submit',e=>{e.preventDefault();try{submitSheet?.(new FormData(e.target))}catch(error){notify(error.message)}});
-document.addEventListener('input',e=>{if(e.target.id==='search'&&!e.isComposing){terms=e.target.value;renderArchiveResults(90)}});
-$('#search').addEventListener('compositionend',e=>{terms=e.target.value;renderArchiveResults(90)});
+document.addEventListener('input',e=>{if(e.target.id==='search'&&!e.isComposing){terms=e.target.value;$('#clearQuery').hidden=!terms;renderArchiveResults(90)}});
+$('#search').addEventListener('compositionend',e=>{terms=e.target.value;$('#clearQuery').hidden=!terms;renderArchiveResults(90)});
 // Keep focus on the composer until the tap finishes. Some Android IMEs resize the
 // page between pointer-down and click when the button takes focus.
 $('.composer-row').addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
+function resizeComposer(){
+ const input=$('#input');
+ input.style.height='auto';
+ input.style.height=Math.min(input.scrollHeight,112)+'px';
+ $('#chatSuggestions').hidden=!!input.value||S.busy||S.session!==S.currentSession;
+}
+$('#input').addEventListener('input',resizeComposer);
+for(const page of document.querySelectorAll('.view:not(.chat-view)')){
+ page.addEventListener('scroll',()=>page.classList.toggle('scrolled',page.scrollTop>16),{passive:true});
+}
 $('#input').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
     e.preventDefault();if(!S.busy)try{send()}catch(error){notify(error.message)}

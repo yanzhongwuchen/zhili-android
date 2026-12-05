@@ -278,6 +278,42 @@ public class DesignAudit extends Instrumentation {
                     runOnMainSync(()->{var params=app.getLayoutParams();params.width=originalWidth;app.setLayoutParams(params);});
                     result.putString("chatToolbar",widths.toString());finish(Activity.RESULT_OK,result);return;
                 }
+                if(agenda.equals("ui-refresh-seed")){
+                    ready(app,"S.version==='1.2.15'");
+                    js(app,"""
+                        const save=(kind,title,fields)=>api('edit',{item:{kind,title,category:'学习',...fields}});
+                        prefs({homeCourse:true,habits:true,theme:'light'});
+                        save('task','核对实验报告',{planDate:todayKey()});
+                        save('task','归还参考书',{planDate:ymd(day(-1))});
+                        save('habit','阅读半小时',{frequency:'daily'});
+                        for(const [idx,title] of ['数据结构','高等数学','大学英语'].entries()){
+                          save('course',title,{weekday:idx===0?(day().getDay()||7):idx,period:1+idx*2,periodEnd:2+idx*2,
+                            firstWeek:1,lastWeek:53,parity:'all',location:'教学楼 '+(201+idx)});
+                        }
+                        nav('chat');$('#input').value='明天八点提醒我带学生证';send();
+                        """);
+                    ready(app,"S.drafts.length>0 && !S.busy");
+                    result.putString("seed","1.2.15 records, classes, preference, conversation and pending card");
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("ui-refresh")){
+                    result.putString("checks",js(app,asset("ui-refresh.js")));
+                    directory=new File(getTargetContext().getExternalFilesDir(null),"ui-refresh");
+                    if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create capture directory");
+                    for(String theme:new String[]{"light","dark"}){
+                        js(app,"prefs({theme:'"+theme+"'})");
+                        for(String page:new String[]{"today","course","chat","archive","settings"}){
+                            js(app,"nav('"+page+"')");
+                            if(page.equals("archive"))ready(app,"!!$('#results .archive-card')");
+                            ready(app,"!document.querySelector('.view.active .page-header,.view.active .chat-header').getAnimations().length");
+                            if(!js(app,"const el=$('.view.active');return el.scrollWidth<=el.clientWidth+1").equals("true"))
+                                throw new IOException("Horizontal overflow: "+page+" "+js(app,"return Array.from($('.view.active').querySelectorAll('*')).filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(e=>e.className).join(',')"));
+                            shot(app,theme+"-"+page);
+                        }
+                    }
+                    js(app,"prefs({theme:'light'});nav('today')");
+                    finish(Activity.RESULT_OK,result);return;
+                }
                 if(agenda.equals("improvements")){
                     try(var f=new app.shiyu.journal.ImprovementAudit(home)){
                         f.arrange();

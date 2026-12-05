@@ -44,7 +44,7 @@ final class ArchivePage {
         if(!p.optString("query").isEmpty()){sql.append(" AND instr(search_text,?)>0");args.add(p.getString("query").toLowerCase(Locale.ROOT));}
         int offset=Math.max(0,p.optInt("offset"));
         args.add(Integer.toString(offset));
-        sql.append(" ORDER BY done,(due=0),due,id DESC LIMIT 41 OFFSET ?");
+        sql.append(" ORDER BY id DESC LIMIT 41 OFFSET ?");
         JSONArray items=new JSONArray();
         try(Cursor c=ledger.getReadableDatabase().rawQuery(sql.toString(),args.toArray(new String[0]))){
             long revision=c.moveToFirst()?c.getLong(c.getColumnIndexOrThrow("rev")):

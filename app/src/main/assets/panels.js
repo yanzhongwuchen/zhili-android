@@ -3,13 +3,17 @@
 function setting(title,sub,action,id='',on=null,value='配置 ›',formatted=false){
  const switchOn=on!==null;
  const description=formatted?documentRenderer.renderInline(sub):esc(sub);
+ const names={homeCourse:'book',navSchedule:'cal',habits:'flame',modelSchedule:'cal',text:'cpu',vision:'eye',md:'down',csv:'down',guide:'info',release:'note',course:'cal'};
+ const symbols={scheduleTools:'tool',calendarItems:'cal',chatSchedule:'cal',reviewMode:'layers',persona:'user',reviewOptions:'clock',permission:'bell',exact:'clock',reviewPanel:'review',theme:'moon',widget:'phone',backupAll:'down',restoreAll:'up',export:'down',categories:'tag',updates:'down',manual:'edit',editCategory:'tag'};
+ const tile=icon(names[id]||symbols[action]||'chr');
  const control=switchOn?`<span class="toggle ${on?'on':''}"></span>`:`<span class="settings-val">${esc(value)}</span>`;
- return `<button type="button" class="settings-item clickable bare" data-a="${action}" data-id="${esc(id)}" ${switchOn?`role="switch" aria-checked="${on}"`:''}><span class="setting-copy"><b>${esc(title)}</b><span class="settings-sub">${description}</span></span>${control}</button>`;
+ return `<button type="button" class="settings-item clickable bare" data-a="${action}" data-id="${esc(id)}" ${switchOn?`role="switch" aria-checked="${on}"`:''}><span class="setting-tile">${tile}</span><span class="setting-copy"><b>${esc(title)}</b><span class="settings-sub">${description}</span></span>${control}</button>`;
 }
 function settings(){
  const o=S.options;
  const group=(title,rows)=>`<div class="settings-group-title">${title}</div><div class="settings-card">${rows.join('')}</div>`;
- const profile=`<div class="settings-profile"><div class="avatar-circle">智</div><div class="profile-copy"><strong>个人空间（本机保存）</strong><div class="settings-sub">${S.items.length} 条记录 · 数据保存在此设备</div></div>${btn('导出数据','export','','mini-pill-btn defer')}</div>`;
+ const warning=S.exact===false?`<div class="warn-banner">${icon('alert')}<div class="tx"><b>准时提醒未授权</b>事项提醒可能延迟</div>${btn('去授权','exact')}</div>`:'';
+ const profile=warning+`<div class="quick-cards"><button class="q-card" data-a="profile" data-id="text">${icon('cpu')}<small>AI 模型</small><b>${esc(S.text.configured?S.text.model:'本机速记')}</b><i>${S.text.active?'已启用':S.text.configured?'模型已停用':'未接入模型'}</i></button><button class="q-card" data-a="reviewOptions">${icon('review')}<small>晚间复盘</small><b>${o.review?'每天 '+esc(o.reviewTime||'21:30'):'未开启'}</b><i>${o.quiet?'免打扰 '+esc(o.quietStart||'23:00')+'–'+esc(o.quietEnd||'07:30'):'设置复盘提醒'}</i></button></div>`;
  return profile+group('首页与日程',[
    setting('首页显示今日课程','在「今日看板」中展示当天课程卡片与周次','switch','homeCourse',!!o.homeCourse),
    setting('导航栏显示「日程」','在底部查看课程、日程和待办截止时间','switch','navSchedule',o.navSchedule!==false),
@@ -31,7 +35,7 @@ function settings(){
    setting('准时提醒','查看系统精确闹钟权限','exact','',null,S.exact?'已允许 ›':'去授权 ›'),
    setting('现在复盘','查看待处理事项，安排明天','reviewPanel','',null,'查看 ›')
  ])+group('外观与桌面小组件',[
-   setting('界面外观','设置浅色、深色或跟随系统','theme','',null,(lastTheme?'深色':'浅色')+' ›'),
+   '<div class="settings-item theme-row"><span class="setting-tile">'+icon('moon')+'</span><b>界面外观</b><div class="theme-options" role="group" aria-label="界面外观">'+[['light','浅色'],['dark','深色'],['system','系统']].map(([key,label])=>'<button data-a="setTheme" data-id="'+key+'" aria-pressed="'+((o.theme||'system')===key)+'">'+label+'</button>').join('')+'</div></div>',
    setting('桌面小组件','添加事项、习惯、快捷记录和课表组件','widget','',null,'选择 ›')
  ])+group('数据备份与导出',[
    setting('换机备份','将对话、归档、打卡和课表保存为本地 `.zip` 文件','backupAll','',null,'备份 ›',true),
@@ -104,7 +108,8 @@ function viewAction(act,id){
  }
  case 'settingsDoc':settingsDocument(id);break;
  case 'updates':updatePanel();break;
- case 'quickTheme':prefs({theme:lastTheme?'light':'dark'});break;
+ case 'setTheme':prefs({theme:id});break;
+ case 'quickTheme':closeSheet();prefs({theme:lastTheme?'light':'dark'});break;
  case 'day':selectedWeekday=Number(id);renderCalendar();break;
  case 'collision':modal('同节次课程',id.split(',').map(n=>{const i=byId(n);return setting(i.title,courseSlot(i),'detail',i.id,null,'查看 ›')}).join(''));break;
  case 'paste':

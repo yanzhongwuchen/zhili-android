@@ -1,0 +1,43 @@
+
+function check(value,label){if(!value)throw Error(label);}
+function click(selector){const target=$(selector);check(target&&!target.hidden,selector);target.click();}
+const record=title=>S.items.find(i=>i.title===title);
+check(S.version==='1.2.16'&&S.build===29,'installed version');
+check(record('核对实验报告')&&record('归还参考书')&&S.options.homeCourse,'old data and preference');
+check(S.messages.some(m=>m.body.includes('带学生证'))&&S.drafts.length,'old conversation and pending card');
+nav('today');
+check($('#todayFocus').textContent.includes('件待办'),'focus summary');
+check($('#overdueContainer').textContent.includes('归还参考书'),'overdue task');
+const task=record('核对实验报告');
+click('.today-row [data-a=toggle][data-id="'+task.id+'"]');
+click('[data-a=completed]');
+check($('.today-row.done .todo-title').textContent===task.title,'completed fold');
+click('.today-row.done [data-a=toggle]');
+click('#todayPending button');
+check(sheet.open&&sheet.querySelector('[name=choice]'),'pending confirmation');
+goBack();
+click('#bottomNav [data-id=course]');
+const dates=weekdays.map((_,n)=>day(n-(day().getDay()+6)%7));
+const sunday=ymd(dates[6]);
+const sample={period:3,periodEnd:4,kind:'course',tone:0,date:sunday,location:'教一楼',id:7};
+const wrap=document.createElement('div');
+wrap.innerHTML=weekTimetable(dates,null,[{...sample,title:'第一课堂'},{...sample,period:4,periodEnd:5,title:'第二课堂'}]);
+check(wrap.querySelectorAll('thead th').length===8&&wrap.querySelectorAll('td[rowspan="3"] .week-course').length===2,'overlapping Sunday classes');
+click('[data-a=mode][data-id=day]');check(!$('#calTimelinePane').hidden,'single day');
+click('[data-a=mode][data-id=tasks]');check(!$('#agendaTasksPane').hidden,'task range');
+click('[data-a=mode][data-id=week]');
+nav('chat');click('.chat-header [data-a=sessionHistory]');check(sheet.open,'history');goBack();
+$('#input').value='第一行\n第二行';$('#input').dispatchEvent(new Event('input'));
+check($('#input').tagName==='TEXTAREA'&&$('#chatSuggestions').hidden&&$('#input').scrollHeight>=43,'multiline');
+$('#input').value='';$('#input').dispatchEvent(new Event('input'));
+nav('archive');click('#aiSearchToggle');check(aiSearch,'ask AI');click('#searchMode');check(!aiSearch,'archive search');
+$('#search').blur();
+nav('settings');check($('.q-card').textContent.includes('AI 模型'),'model shortcut');
+click('.q-card[data-a=reviewOptions]');check(sheet.open,'review settings');goBack();
+if(!record('实验资料清单'))api('edit',{item:{kind:'note',title:'实验资料清单',category:'学习',detail:'检查封面、数据表与实验结论。'}});
+refresh();
+const added=record('实验资料清单');
+check(added.archivedAt>0&&!record('核对实验报告').archivedAt,'new and legacy archive times');
+api('edit',{item:{...added,detail:'检查封面、数据表与实验结论。',archivedAt:1}});refresh();
+check(record('实验资料清单').archivedAt===added.archivedAt,'original archive time preserved after edit');
+return 'upgrade data, completion, pending cards, weekend and overlapping classes, day, tasks, history, multiline, search, settings, archive times passed';

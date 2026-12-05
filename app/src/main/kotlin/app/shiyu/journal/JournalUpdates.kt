@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 
 internal object JournalReleases {
-    private const val REPO = "yanzhongwuchen/zhili-android"
+    private const val REPO = "vanvan-program/zhili-android"
     private const val API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RELEASES = "https://github.com/$REPO/releases"
     private const val MIRROR = UpdateCheck.DEFAULT_MIRROR
