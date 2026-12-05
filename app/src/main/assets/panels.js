@@ -48,8 +48,10 @@ function settings(){
 }
 function updatePanel(readState=()=>api('updateState')){
  const initial=readState();
- const queryChoices={auto:'GitHub 优先，镜像备用',mirror:'镜像优先，GitHub 备用',github:'仅 GitHub'};
- const downloadChoices={'gh-proxy.com':'gh-proxy.com 优先','ghfast.top':'ghfast.top 优先',GitHub:'仅 GitHub'};
+ const queryChoices={auto:'自动检测',github:'仅 GitHub'};
+ for(const host of initial.apiMirrors)queryChoices[host==='gh-proxy.com'?'mirror':host]=host+' 优先';
+ const downloadChoices={auto:'自动测速选源'};
+ for(const host of initial.downloadSources)downloadChoices[host]=host==='GitHub'?'仅 GitHub':host+' 优先';
  modal('检查更新',field('版本查询源',select('query',queryChoices,initial.query))
    +field('安装包下载源',select('download',downloadChoices,initial.download))
    +'<p class="hint" role="status" id="updateMessage"></p><section id="releaseNotes" class="document-card" hidden><h3 class="document-label"></h3><div class="document-body"></div></section>',
@@ -62,10 +64,10 @@ function updatePanel(readState=()=>api('updateState')){
    clearTimeout(timer);
    if(!sheet.open||!message.isConnected)return;
    const s=readState();phase=s.phase;
-   const working=phase==='checking'||phase==='downloading';
+   const working=['checking','downloading','queued','permission'].includes(phase);
    form.elements.query.disabled=working;form.elements.download.disabled=working;
    check.disabled=working;apply.hidden=phase!=='available'&&phase!=='ready';
-   apply.textContent=phase==='ready'?'安装更新':'下载更新';
+   apply.textContent=phase==='ready'?'继续安装':'立即更新';
    const text=s.message||('当前版本 '+S.version+'。点「检查更新」查询最新正式版。');
    if(message.textContent!==text)message.textContent=text;
    notes.querySelector('.document-label').textContent=s.version?'正式版 '+s.version+' 更新公告':'更新公告';

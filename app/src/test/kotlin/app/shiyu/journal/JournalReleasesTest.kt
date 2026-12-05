@@ -20,14 +20,11 @@ class JournalReleasesTest {
     }
 
     @Test fun officialFailureFallsBackToMirror() {
-        val urls = mutableListOf<String>()
         val found = JournalReleases.latest("1.1.3", "auto") { url ->
-            urls += url
-            if (urls.size == 1) throw IOException("timeout")
+            if (!url.startsWith("https://cdn.gh-proxy.org/")) throw IOException("timeout")
             release("1.1.4")
         }
-        assertTrue(urls.first().startsWith("https://api.github.com/"))
-        assertTrue(urls.last().startsWith("https://gh-proxy.com/"))
+        assertEquals("cdn.gh-proxy.org", found.source)
         assertEquals("1.1.4", found.release.version)
     }
 
@@ -68,6 +65,8 @@ class JournalReleasesTest {
         assertEquals("zhili-1.2.3.apk",selected(false,both))
         assertEquals("zhili-1.2.3-arm64.apk",selected(true,both))
         assertEquals("zhili-1.2.3.apk",selected(true,universal))
+        val published = both.replace("zhili-1.2.3-arm64.apk", "zhili-aarch64-1.2.3.apk")
+        assertEquals("zhili-aarch64-1.2.3.apk", selected(true, published))
         val missingArmDigest = both.replaceFirst("\"digest\":", "\"unused\":")
         assertEquals("zhili-1.2.3.apk", selected(true, missingArmDigest))
         val armOnly = universal.replace("zhili-1.2.3.apk", "zhili-1.2.3-arm64.apk")

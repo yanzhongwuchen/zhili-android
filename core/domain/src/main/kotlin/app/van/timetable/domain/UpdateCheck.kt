@@ -125,7 +125,8 @@ object UpdateCheck {
      */
     const val DEFAULT_MIRROR = "gh-proxy.com"
     const val GITHUB = "GitHub"
-    val downloadSourceNames = listOf(DEFAULT_MIRROR, "ghfast.top", GITHUB)
+    val apiMirrors = listOf(DEFAULT_MIRROR, "cdn.gh-proxy.org", "hk.gh-proxy.org")
+    val downloadSourceNames = apiMirrors + listOf("ghfast.top", GITHUB)
 
     fun downloadSources(originalUrl: String, useMirror: Boolean, preferred: String = DEFAULT_MIRROR): List<String> {
         val clean = originalUrl.trim()

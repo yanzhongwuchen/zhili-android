@@ -82,8 +82,8 @@ public class Home extends Activity {
     @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);route();}
     @Override public void onResume(){super.onResume();
         if(!PhoneCalendar.INSTANCE.allowed(this) && app.org.options().optBoolean("modelCalendar"))setCalendarSharing(false);
-        app.observer=this::refresh;app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
-    @Override public void onPause(){app.observer=null;super.onPause();}
+        app.updates.resumed(this);app.observer=this::refresh;app.refreshAlarms();if(app.timetable!=null)app.timetable.changed();refresh();}
+    @Override public void onPause(){app.updates.paused(this);app.observer=null;super.onPause();}
     void back(){if(!ready){finish();return;}web.evaluateJavascript("goBack()",v->{if(!"true".equals(v))finish();});}
     @Override public void onBackPressed(){back();}
     @Override public void onDestroy(){ready=false;archiveWorker.shutdownNow();profileWorker.shutdownNow();if(web!=null){web.removeJavascriptInterface("Device");web.destroy();}super.onDestroy();}

@@ -162,12 +162,12 @@ class InAppUpdateTest {
 
     @Test fun acceleratedSourcesFollowTheSelectedPreference() {
         val defaults = UpdateCheck.downloadSources(apkUrl, true)
-        assertEquals(listOf("https://gh-proxy.com/$apkUrl", "https://ghfast.top/$apkUrl", apkUrl), defaults)
+        assertEquals(listOf("https://gh-proxy.com/$apkUrl", "https://cdn.gh-proxy.org/$apkUrl", "https://hk.gh-proxy.org/$apkUrl", "https://ghfast.top/$apkUrl", apkUrl), defaults)
         for ((i, name) in UpdateCheck.downloadSourceNames.withIndex()) {
             val urls = UpdateCheck.downloadSources(apkUrl, true, name)
             assertEquals(defaults[i], urls.first())
             assertEquals(defaults.toSet(), urls.toSet())
-            assertEquals(3, urls.size)
+            assertEquals(5, urls.size)
             assertEquals(listOf(apkUrl), UpdateCheck.downloadSources(apkUrl, false, name))
         }
         assertEquals(defaults, UpdateCheck.downloadSources(apkUrl, true, "unknown"))

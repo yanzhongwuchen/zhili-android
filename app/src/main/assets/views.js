@@ -171,7 +171,11 @@ function renderCalendar(){
  $('#weekLabel').textContent=inWeek
    ? monthDay(dates[0])+' – '+monthDay(dates[6])
    : monthDay(dates[selectedWeekday])+' · '+weekdays[selectedWeekday];
- $('#agendaReturnLabel').textContent=inWeek?'回到本周':'回到本日';
+ const returnButton=$('#agendaReturnLabel');
+ const today=todayKey();
+ returnButton.dataset.today=today;
+ returnButton.hidden=inWeek?weekOffset===0:ymd(dates[selectedWeekday])===today;
+ returnButton.textContent=inWeek?'回到本周':'回到本日';
  if(inWeek){
    const groups=buckets.map((rows,n)=>rows.length?'<section class="agenda-group">'+btn(weekdays[n]+' · '+(dates[n].getMonth()+1)+'月'+dates[n].getDate()+'日','agendaDay',n,'agenda-date')+rows.map(r=>r.html).join('')+'</section>':'').join('');
    updateMarkup($('#calTimetablePane'),groups||box(empty('本周暂无安排')));

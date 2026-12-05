@@ -69,10 +69,10 @@
         <div id="missingSchedule" class="card pad" hidden>组件绑定的课表已不存在。 <button class="link" data-a="activeSchedule">查看当前课表</button></div>
         <div class="week-nav">
           <button class="week-nav-btn" data-a="shift" data-id="-1" aria-label="上一周">‹ 上周</button>
-          <button type="button" class="week-nav-btn agenda-return" data-a="agendaToday">
+          <div class="agenda-date-nav">
             <span id="weekLabel"></span>
-            <span id="agendaReturnLabel">回到本周</span>
-          </button>
+            <button type="button" class="week-nav-btn" id="agendaReturnLabel" data-a="agendaToday" hidden></button>
+          </div>
           <button class="week-nav-btn" data-a="shift" data-id="1" aria-label="下一周">下周 ›</button>
         </div>
         <div id="calTimetablePane"></div>

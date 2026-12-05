@@ -270,4 +270,5 @@ setInterval(()=>{
  if(document.hidden||sheet.open)return;
  if(tab==='today')refresh();
  else if(tab==='course'&&calendarMode==='tasks'&&$('#taskDates').dataset.today!==todayKey())renderRangeTasks();
+ else if(tab==='course'&&calendarMode!=='tasks'&&$('#agendaReturnLabel').dataset.today!==todayKey())renderCalendar();
 },60000);

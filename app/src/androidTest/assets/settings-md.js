@@ -28,7 +28,7 @@ preview.open=true;preview.dispatchEvent(new Event('toggle'));
 expect(preview.querySelector('strong')?.textContent==='简洁','prompt preview');
 goBack();
 const notes=['## 更新内容','','- **设置**统一主题','  - 选择面板','- [x] 已完成','','| 模块 | 变化 |','| --- | --- |','| 更新 | 离线公告 |','','> 在设置中查看。','','~~~html','<div>示例</div>','~~~','','[项目主页](https://github.com/yanzhongwuchen/zhili-android)'].join('\n');
-updatePanel(()=>({phase:'idle',version:'1.2.7',notes,message:'正式版公告',query:'auto',download:'GitHub'}));
+updatePanel(()=>({...api('updateState'),phase:'idle',version:'1.2.7',notes,message:'正式版公告'}));
 const doc=sheet.querySelector('#releaseNotes .journal-md');
 expect(doc.querySelector('li li')&&doc.querySelector('li strong')&&doc.querySelector('tbody td')&&
        doc.querySelector('blockquote')&&doc.querySelector('pre code').textContent.includes('<div>')&&

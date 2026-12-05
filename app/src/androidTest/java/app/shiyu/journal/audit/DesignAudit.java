@@ -340,6 +340,10 @@ public class DesignAudit extends Instrumentation {
                     result.putString("scheduleChat",ScheduleChatAudit.INSTANCE.run((app.shiyu.journal.Shiyu)home.getApplication(),this,phone));
                     finish(Activity.RESULT_OK,result);return;
                 }
+                if(agenda.equals("agenda-return")){
+                    result.putString("navigation",js(app,asset("agenda-return.js")));
+                    finish(Activity.RESULT_OK,result);return;
+                }
                 if(agenda.equals("task-range")){
                     result.putString("range",js(app,asset("task-range.js")));
                     directory=new File(getTargetContext().getExternalFilesDir(null),"range-tasks");

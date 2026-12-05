@@ -1,0 +1,32 @@
+const today=(day().getDay()+6)%7;
+const button=$('#agendaReturnLabel');
+const click=(selector)=>document.querySelector(selector).click();
+function verify(label,expected){
+  const visible=button.getClientRects().length>0;
+  if(visible!==!!expected || (expected && button.textContent!==expected))throw Error(label);
+  if(!$('#weekLabel').getClientRects().length || !$('#weekLabel').textContent)throw Error('日期不可见 '+label);
+}
+nav('course');
+click('#seg-timetable');
+verify('本周',null);
+click('[data-a=shift][data-id="1"]');
+verify('下周','回到本周');
+button.click();
+verify('返回本周',null);
+click('#seg-timeline');
+verify('今天',null);
+click('[data-a=day][data-id="'+((today+1)%7)+'"]');
+verify('同周其他天','回到本日');
+click('#seg-timetable');
+verify('选中其他天仍在本周',null);
+click('#seg-timeline');
+click('[data-a=shift][data-id="-1"]');
+verify('上周','回到本日');
+click('[data-a=day][data-id="'+today+'"]');
+verify('上周同一星期几','回到本日');
+button.click();
+verify('返回本日',null);
+if(selectedWeekday!==today||weekOffset!==0)throw Error('返回日期错误');
+click('[data-a=mode][data-id=tasks]');
+if(button.getClientRects().length)throw Error('待办页出现返回按钮');
+return '周安排、单日安排、同周其他日、跨周同星期、切换模式、返回后日期及待办页均通过';

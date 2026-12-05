@@ -67,6 +67,11 @@ object UpdateInstaller {
         return File(dir, "zhili-${version.replace(Regex("[^0-9A-Za-z._-]"), "_")}.apk")
     }
 
+    internal fun verifiedCache(context: Context, version: String, asset: ApkAsset): Boolean {
+        val file = cachedFile(context, version)
+        return file.isFile && verifyFile(context, file, asset) && matchesRelease(context, file, version)
+    }
+
     internal fun partialFile(context: Context, version: String, asset: ApkAsset): File? {
         val digest = UpdateCheck.normalizeSha256(asset.sha256) ?: return null
         val identity = listOf(version, asset.name, asset.url.trim(), digest).joinToString("\u0000")
@@ -115,14 +120,14 @@ object UpdateInstaller {
         val checkedAsset = asset.copy(sha256 = UpdateCheck.normalizeSha256(asset.sha256), size = asset.size?.takeIf { it > 0 })
         val target = cachedFile(context, version)
         val saved = partialFile(context, version, checkedAsset)
-        if (target.isFile && verifyFile(context, target, checkedAsset) && matchesRelease(context, target, version)) {
+        if (verifiedCache(context, version, checkedAsset)) {
             saved?.delete()
             onProgress(100)
             onStage(Stage.Ready)
             return Download.Ready(target)
         }
-        val sources = UpdateCheck.downloadSources(checkedAsset.url, useMirror, preferredSource)
-        if (sources.isEmpty()) return Download.Failed("没有可用的下载地址")
+        val candidates = UpdateCheck.downloadSources(checkedAsset.url, useMirror, preferredSource)
+        if (candidates.isEmpty()) return Download.Failed("没有可用的下载地址")
         val directory = transferDirectory(context)
         val partial = try {
             if (!directory.isDirectory && !directory.mkdirs()) throw IOException("下载缓存不可用")
@@ -148,6 +153,9 @@ object UpdateInstaller {
             if (checkedAsset.size?.let { partial.length() >= it } == true && !partial.delete()) {
                 return Download.Failed("无法清理下载缓存")
             }
+            val fastest = if (preferredSource == "auto" && candidates.size > 1)
+                firstResponsive(candidates, 4000, { probeApk(it, checkedAsset) }) else null
+            val sources = if (fastest == null) candidates else listOf(fastest) + (candidates - fastest)
             for ((index, source) in sources.withIndex()) {
                 val mirror = source != asset.url.trim()
                 try {
