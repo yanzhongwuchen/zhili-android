@@ -229,6 +229,37 @@ public class DesignAudit extends Instrumentation {
             runOnMainSync(()->{app=findWeb(home.getWindow().getDecorView());frame=(FrameLayout)app.getParent();});
             ready(app,"typeof S!=='undefined'&&!!S.version");
             if(agenda!=null){
+                if(agenda.equals("week-agenda-persistence")){
+                    ready(app,"S.options.weekendDisplay==='auto'");
+                    result.putString("options","auto after process restart");
+                    finish(Activity.RESULT_OK,result);return;
+                }
+                if(agenda.equals("week-agenda")){
+                    directory=new File(getTargetContext().getExternalFilesDir(null),"week-agenda");
+                    if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create capture directory");
+                    result.putString("checks",js(app,asset("week-agenda-audit.js")));
+                    js(app,"prefs({theme:'light'});$('#view-course').scrollTop=0");
+                    shot(app,"single-weekend");
+                    js(app,"api('remove',{id:window.weekAuditItem});refresh()");
+                    js(app,"openAgenda(todayKey(),'');action('mode','week');prefs({weekendDisplay:'show'})");
+                    shot(app,"week");
+                    js(app,"nav('settings')");
+                    ready(app,"tab==='settings' && $('#view-settings').classList.contains('active') && !!$('[data-a=weekendDisplay]')");
+                    SystemClock.sleep(600);
+                    shot(app,"settings");
+                    js(app,"nav('course');prefs({theme:'dark',weekendDisplay:'auto'})");
+                    int width=Math.min(app.getWidth(),Math.round(320*home.getResources().getDisplayMetrics().density));
+                    runOnMainSync(()->{var p=app.getLayoutParams();p.width=width;app.setLayoutParams(p);});
+                    ready(app,"innerWidth<=321 && $('#view-course').scrollWidth<=$('#view-course').clientWidth+1");
+                    shot(app,"narrow-dark");
+                    String sizes=js(app,"return weekIconMetrics()");
+                    js(app,"$('#view-course').scrollTop=200");
+                    ready(app,"$('#view-course').classList.contains('scrolled') && $('#view-course').scrollTop>16");
+                    if(!sizes.equals(js(app,"return weekIconMetrics()")))throw new IOException("Icons resized on scroll");
+                    js(app,"prefs({theme:'light'})");
+                    result.putString("icons","320dp dark theme, identical title, header, arrows and navigation sizes before and after scrolling");
+                    finish(Activity.RESULT_OK,result);return;
+                }
                 if(agenda.equals("chat-toolbar") || agenda.equals("chat-toolbar-before")){
                     boolean before=agenda.endsWith("-before");
                     js(app,"currentChat();refresh();nav('chat')");

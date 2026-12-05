@@ -17,6 +17,7 @@ function settings(){
  return profile+group('首页与日程',[
    setting('首页显示今日课程','在「今日看板」中展示当天课程卡片与周次','switch','homeCourse',!!o.homeCourse),
    setting('导航栏显示「日程」','在底部查看课程、日程和待办截止时间','switch','navSchedule',o.navSchedule!==false),
+   '<div class="settings-item theme-row"><span class="setting-tile">'+icon('cal')+'</span><span class="setting-copy"><b>周行程的周末</b><span class="settings-sub">自适应时，周六或周日有安排就同时显示两天</span></span><div class="theme-options" role="group" aria-label="周末显示方式">'+[['show','显示'],['hide','隐藏'],['auto','自适应']].map(([value,label])=>'<button type="button" data-a="weekendDisplay" data-id="'+value+'" aria-pressed="'+((o.weekendDisplay||'show')===value)+'">'+label+'</button>').join('')+'</div></div>',
    setting('打开日程','查看本周或单日安排','nav','course',null,'打开 ›'),
    setting('课程工具','课程列表、导入、调停课和作息','scheduleTools','',null,'打开 ›'),
    setting('习惯打卡模块','在今日看板中显示每日习惯与连续天数','switch','habits',o.habits!==false),
@@ -111,6 +112,8 @@ function viewAction(act,id){
  case 'setTheme':prefs({theme:id});break;
  case 'quickTheme':closeSheet();prefs({theme:lastTheme?'light':'dark'});break;
  case 'day':selectedWeekday=Number(id);renderCalendar();break;
+ case 'weekendDisplay':prefs({weekendDisplay:id});break;
+ case 'weekCluster':openWeekCluster(JSON.parse(id));break;
  case 'collision':modal('同节次课程',id.split(',').map(n=>{const i=byId(n);return setting(i.title,courseSlot(i),'detail',i.id,null,'查看 ›')}).join(''));break;
  case 'paste':
    modal('📋 粘贴外部 AI / 微信聊天记录',field('支持豆包 / DeepSeek / ChatGPT / 微信群通知',area('external','',2)),saveButton('✨ AI 智能解析并批量整理'),f=>{

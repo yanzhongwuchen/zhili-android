@@ -30,7 +30,7 @@ passed.push(check(allDay.planDate===date&&allDay.due===0&&$('#timelineList [data
 action('mode','week');
 passed.push(check($('#calTimetablePane').textContent.includes(title),'周安排包含跨周截止'));
 api('toggle',{id:record.id});refresh();
-passed.push(check($('#calTimetablePane [data-id="'+record.id+'"]').textContent.includes('已完成'),'完成状态同步'));
+passed.push(check($('#weekSummary [data-id="'+record.id+'"]').textContent.includes('已完成'),'完成状态同步'));
 function enter(name,value){
  const input=form.elements[name];
  input.value=value;

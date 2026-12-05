@@ -168,17 +168,20 @@ class JournalTimetable(private val app: Shiyu) {
             sessions=s.sessions.filterNot { it.id==sid }+session, maxWeeks=maxOf(s.maxWeeks,session.weeks.maxOrNull()?:1))
     }
 
-    @JvmOverloads fun overview(date: String, days: Int, scheduleId: String = ""): JSONObject {
+    @JvmOverloads fun overview(date: String, days: Int, scheduleId: String = "", week: JSONObject? = null): JSONObject {
         val (all,prefs) = state ?: return JSONObject().put("ready",false)
         val s = all.find { it.id==scheduleId.ifBlank { prefs.activeScheduleId.orEmpty() } }
         val out = JSONObject().put("ready",true).put("error",problem)
         if (s==null) return out.put("missingSchedule", scheduleId.isNotBlank() && problem.isBlank())
         val from = LocalDate.parse(date)
         val rows = JSONArray()
+        val occupied = mutableListOf<Pair<LocalTime, LocalTime>>()
+        val visibleDays = week?.optInt("days", 7) ?: 7
         repeat(days.coerceIn(1,7)) { n ->
             val day = from.plusDays(n.toLong())
             val routine=CourseEngine.routine(s,day).sections
             for (o in CourseEngine.resolveDay(s,day,prefs.globalDayOverrides)) {
+                if (week != null && n < visibleDays) occupied.add(o.start to o.end)
                 rows.put(JSONObject().put("nativeCourse",o.course.id).put("session",o.session.id)
                     .put("date",day.toString()).put("originalDate",CourseEngine.originalDate(o))
                     .put("schedule",s.id).put("title",o.course.name).put("kind","course")
@@ -188,6 +191,29 @@ class JournalTimetable(private val app: Shiyu) {
                         routine.getOrNull(o.session.endSection-1)?.end != o.end.toString())
                     .put("period",o.session.startSection).put("periodEnd",o.session.endSection))
             }
+        }
+        if (week != null) {
+            val additional = week.optJSONArray("occupied") ?: JSONArray()
+            for (i in 0 until additional.length()) {
+                val pair = additional.getJSONArray(i)
+                val start = pair.getInt(0).coerceIn(0, 86399)
+                val end = pair.getInt(1).coerceIn(start + 1, 86400)
+                occupied.add(LocalTime.ofSecondOfDay(start.toLong()) to
+                    if (end == 86400) LocalTime.MAX else LocalTime.ofSecondOfDay(end.toLong()))
+            }
+            val sections = CourseEngine.routine(s, from).sections
+            val compact = prefs.showCourseGaps?.not() ?: GridTimeline.canCollapseGaps(s, prefs.globalDayOverrides)
+            val axis = if (compact) GridTimeline.compact(sections, occupied) else GridTimeline.create(
+                sections, 0.42f, { minutes -> if (minutes < 20) 0.05f else (0.42f * minutes / 60).coerceIn(0.2f, 0.9f) },
+                occupied, edgeGapUnits = 0.05f
+            )
+            val labels = sections.associate { it.number to it.label.ifBlank { it.number.toString() } }
+            out.put("bands", JSONArray(axis.bands.map { band ->
+                JSONObject().put("start", band.start.toSecondOfDay())
+                    .put("end", if (band.end == LocalTime.MAX) 86400 else band.end.toSecondOfDay())
+                    .put("units", band.units.toDouble()).put("number", band.section)
+                    .put("label", labels[band.section])
+            }))
         }
         return out.put("id",s.id).put("name",s.name).put("semester",s.week1Monday)
             .put("sections",JSONArray(CourseEngine.routine(s,from).sections.map { it.start })).put("rows",rows)

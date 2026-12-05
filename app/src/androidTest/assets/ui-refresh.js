@@ -2,7 +2,7 @@
 function check(value,label){if(!value)throw Error(label);}
 function click(selector){const target=$(selector);check(target&&!target.hidden,selector);target.click();}
 const record=title=>S.items.find(i=>i.title===title);
-check(S.version==='1.2.16'&&S.build===29,'installed version');
+check(S.version==='1.2.17'&&S.build===30,'installed version');
 check(record('核对实验报告')&&record('归还参考书')&&S.options.homeCourse,'old data and preference');
 check(S.messages.some(m=>m.body.includes('带学生证'))&&S.drafts.length,'old conversation and pending card');
 nav('today');
@@ -19,10 +19,12 @@ goBack();
 click('#bottomNav [data-id=course]');
 const dates=weekdays.map((_,n)=>day(n-(day().getDay()+6)%7));
 const sunday=ymd(dates[6]);
-const sample={period:3,periodEnd:4,kind:'course',tone:0,date:sunday,location:'教一楼',id:7};
+const sample={kind:'course',tone:0,date:sunday,location:'教一楼',id:7,clock:'09:00',endClock:'10:00'};
 const wrap=document.createElement('div');
-wrap.innerHTML=weekTimetable(dates,null,[{...sample,title:'第一课堂'},{...sample,period:4,periodEnd:5,title:'第二课堂'}]);
-check(wrap.querySelectorAll('thead th').length===8&&wrap.querySelectorAll('td[rowspan="3"] .week-course').length===2,'overlapping Sunday classes');
+const rows=dates.map(()=>[]);
+rows[6]=['第一课堂','第二课堂'].map(title=>agendaRow({...sample,title},[],dates[6]));
+renderWeekGrid(wrap,dates,null,rows,'auto');
+check(wrap.querySelectorAll('.day-heading').length===7&&wrap.querySelector('[data-a=weekCluster] small').textContent==='共 2 项','overlapping Sunday classes');
 click('[data-a=mode][data-id=day]');check(!$('#calTimelinePane').hidden,'single day');
 click('[data-a=mode][data-id=tasks]');check(!$('#agendaTasksPane').hidden,'task range');
 click('[data-a=mode][data-id=week]');

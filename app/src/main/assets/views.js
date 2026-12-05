@@ -21,16 +21,16 @@ function courseBadge(i, now) {
 const accentClass = i => 'course-tone-'+(i.tone ?? ((i.id-1)%6));
 let lastOverview;
 let agendaSchedule='';
-function readOverview(date,days,scheduleId=''){
+function readOverview(date,days,scheduleId='',week=null){
  if(!S.nativeTimetable)return null;
  const key=ymd(date);
- if(lastOverview?.state===S && lastOverview.date===key && lastOverview.days===days && lastOverview.scheduleId===scheduleId)return lastOverview.board;
- const board=api('courseOverview',{date:key,days,scheduleId});
- lastOverview=board.ready&&!board.error?{state:S,date:key,days,scheduleId,board}:null;
+ if(lastOverview?.state===S && lastOverview.date===key && lastOverview.days===days && lastOverview.scheduleId===scheduleId&&lastOverview.week===!!week)return lastOverview.board;
+ const board=api('courseOverview',{date:key,days,scheduleId,week});
+ lastOverview=board.ready&&!board.error?{state:S,date:key,days,scheduleId,week:!!week,board}:null;
  return board.ready?board:null;
 }
-function scheduleOverview(date,days,scheduleId=''){
- const board=readOverview(date,days,scheduleId);
+function scheduleOverview(date,days,scheduleId='',week=null){
+ const board=readOverview(date,days,scheduleId,week);
  nativeLessons.clear();
  for(const lesson of board?.rows||[]){
    lesson.id='native-'+encodeURIComponent(JSON.stringify([lesson.schedule,lesson.session,lesson.date,lesson.originalDate]));
@@ -137,59 +137,20 @@ function agendaRow(item,periodTimes,date){
  if(!course && item.due && (at||onlyDate))meta.push('提醒 '+stamp(item.due));
  if(course && item.endClock)meta.push(time+'–'+item.endClock);
  const body='<div class="tl-title">'+esc(item.title)+'</div><div class="tl-sub">'+meta.filter(Boolean).map(esc).join(' · ')+'</div>';
- return {course,order:onlyDate?'':part?.order??(time||'99:99'),html:'<div class="timeline-item"><span class="tl-time">'+esc(time||'待定')+'</span>'+entryButton(item,body,'tl-card '+(course?accentClass(item):label==='截止'?'agenda-deadline':'timeline-event')+(item.done?' agenda-done':''))+'</div>'};
+ return {course,item,range:weekTimeRange(item,date),order:onlyDate?'':part?.order??(time||'99:99'),html:'<div class="timeline-item"><span class="tl-time">'+esc(time||'待定')+'</span>'+entryButton(item,body,'tl-card '+(course?accentClass(item):label==='截止'?'agenda-deadline':'timeline-event')+(item.done?' agenda-done':''))+'</div>'};
 }
 let lastAgendaWeek;
-function agendaBuckets(dates,board){
+function agendaBuckets(dates,board,journal){
  const first=dates[0].getTime();
  if(lastAgendaWeek?.state===S && lastAgendaWeek.board===board && lastAgendaWeek.first===first && lastAgendaWeek.schedule===agendaSchedule)return lastAgendaWeek.rows;
  const periodTimes=board?.sections||[];
- const buckets=dates.map(()=>[]);
- const limit=nextMidnight(dates[6]);
+ const buckets=journal.map(rows=>rows.slice());
  const indices=new Map(dates.map((d,n)=>[ymd(d),n]));
  const courses=board?(board.rows||[]):agendaSchedule?[]:dates.flatMap(d=>S.items.filter(i=>courseOn(i,d)).map(i=>({...i,date:ymd(d)})));
  for(const lesson of courses){const n=indices.get(lesson.date);if(n!==undefined)buckets[n].push(agendaRow(lesson,periodTimes,dates[n]));}
- for(const item of S.items){
-   if(item.kind==='course')continue;
-   const span=agendaSpan(item);
-   if(!overlaps(span,first,limit))continue;
-   const start=indices.get(ymd(new Date(Math.max(span.first,first))));
-   const end=indices.get(ymd(new Date(Math.min(span.last,limit-1))));
-   for(let n=start;n<=end;n++)buckets[n].push(agendaRow(item,periodTimes,dates[n]));
- }
  for(const bucket of buckets)bucket.sort((a,b)=>a.order.localeCompare(b.order));
- lastAgendaWeek={state:S,board,first,schedule:agendaSchedule,rows:buckets};
+ lastAgendaWeek={state:S,board,first,schedule:agendaSchedule,rows:buckets,journal};
  return buckets;
-}
-function weekTimetable(dates,board,lessons){
- if(!lessons.length)return '';
- const days=dates.map(d=>lessons.filter(i=>i.date===ymd(d)).sort((a,b)=>a.period-b.period));
- const columns=days[6].length?7:days[5].length?6:5;
- const count=lessons.reduce((n,i)=>Math.max(n,Number(i.periodEnd||i.period)||1),board?.sections?.length||0);
- // Unusual imported period numbers still have an accessible course list.
- if(count>64||lessons.some(i=>!(i.period>=1)))return box(lessons.map(i=>entryButton(i,esc(i.title)+' · '+esc(courseSlot(i)),'bare agenda-date')).join(''));
- const cells=days.map(list=>{
-   const groups=[];
-   for(const i of list){
-     const last=groups[groups.length-1], end=Math.max(+i.period,+i.periodEnd||0);
-     if(last&&i.period<=last.end){last.lessons.push(i);last.end=Math.max(last.end,end);}
-     else groups.push({start:+i.period,end,lessons:[i]});
-   }
-   return groups;
- });
- const isToday=d=>ymd(d)===todayKey();
- let rows='';
- for(let p=1;p<=count;p++){
-   let row=`<th scope="row">${p}</th>`;
-   for(let d=0;d<columns;d++){
-     const g=cells[d].find(g=>g.start<=p&&p<=g.end);
-     if(!g)row+=`<td class="${isToday(dates[d])?'current-day':''}"></td>`;
-     else if(g.start===p)row+=`<td rowspan="${g.end-g.start+1}">${g.lessons.map(i=>entryButton(i,`<b>${esc(i.title)}</b><span>${esc(i.location||i.clock||'')}</span>`,'week-course '+accentClass(i))).join('')}</td>`;
-   }
-   rows+='<tr>'+row+'</tr>';
- }
- const heads=dates.slice(0,columns).map((date,d)=>`<th scope="col" class="${isToday(date)?'current-day':''}">${btn(weekdays[d],'agendaDay',d,'bare')}<small>${date.getDate()}日</small></th>`).join('');
- return `<div class="week-scroll"><table class="week-grid"><caption class="sr-only">本周课表，按星期和节次排列</caption><thead><tr><th scope="col">节</th>${heads}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function renderCalendar(){
  const inWeek=calendarMode==='week',inTasks=calendarMode==='tasks';
@@ -209,8 +170,11 @@ function renderCalendar(){
    return;
  }
  const monday=weekOffset*7-(day().getDay()+6)%7,dates=weekdays.map((_,d)=>day(monday+d));
- const board=scheduleOverview(dates[0],7,agendaSchedule);
- const buckets=agendaBuckets(dates,board);
+ const journal=lastAgendaWeek?.state===S&&lastAgendaWeek.first===dates[0].getTime()?lastAgendaWeek.journal:weekJournal(dates);
+ const visibleDays=S.options.weekendDisplay==='hide'?5:7;
+ const occupied=journal.slice(0,visibleDays).flatMap(rows=>rows.map(row=>row.range).filter(Boolean));
+ const board=scheduleOverview(dates[0],7,agendaSchedule,inWeek?{days:visibleDays,occupied}:null);
+ const buckets=agendaBuckets(dates,board,journal);
  $('#missingSchedule').hidden=!board?.missingSchedule;
  $('#view-course .page-subtitle').textContent=board?.error||[board?.name,board?.semester?weekLabel(dates[0],board.semester):''].filter(Boolean).join(' · ');
  const monthDay=d=>(d.getMonth()+1)+'月'+d.getDate()+'日';
@@ -223,10 +187,9 @@ function renderCalendar(){
  returnButton.hidden=inWeek?weekOffset===0:ymd(dates[selectedWeekday])===today;
  returnButton.textContent=inWeek?'回到本周':'回到本日';
  if(inWeek){
-   const lessons=board?(board.rows||[]):agendaSchedule?[]:dates.flatMap(date=>S.items.filter(i=>courseOn(i,date)).map(i=>({...i,date:ymd(date)})));
-   const grid=weekTimetable(dates,board,lessons);
-   const groups=buckets.map(rows=>rows.filter(r=>!r.course)).map((rows,n)=>rows.length?'<section class="agenda-group">'+btn(weekdays[n]+' · '+(dates[n].getMonth()+1)+'月'+dates[n].getDate()+'日','agendaDay',n,'agenda-date')+rows.map(r=>r.html).join('')+'</section>':'').join('');
-   updateMarkup($('#calTimetablePane'),(grid+(groups?'<h2 class="section-title week-heading">本周截止与日程</h2>'+groups:''))||box(empty('本周暂无安排')));
+   renderWeekGrid($('#weekBoard'),dates,board,buckets,S.options.weekendDisplay);
+   const groups=buckets.slice(0,visibleDays).map(rows=>rows.filter(r=>!r.course)).map((rows,n)=>rows.length?'<section class="agenda-group">'+btn(weekdays[n]+' · '+(dates[n].getMonth()+1)+'月'+dates[n].getDate()+'日','agendaDay',n,'agenda-date')+rows.map(r=>r.html).join('')+'</section>':'').join('');
+   updateMarkup($('#weekSummary'),groups?'<h2 class="section-title week-heading">本周截止与日程</h2>'+groups:'');
  }else{
    updateMarkup($('#dayStrip'),dates.map((d,n)=>'<button class="day-pill '+(n===selectedWeekday?'active':'')+'" data-a="day" data-id="'+n+'" aria-pressed="'+(n===selectedWeekday)+'"><div class="dow">'+weekdays[n]+'</div><div class="dom">'+d.getDate()+'</div><span class="dots">'+('<i></i>'.repeat(Math.min(3,buckets[n].length)))+'</span></button>').join(''));
    updateMarkup($('#timelineList'),buckets[selectedWeekday].map(r=>r.html).join('')||box(empty('当天暂无安排')));

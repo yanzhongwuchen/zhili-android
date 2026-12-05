@@ -165,12 +165,10 @@ button.extract-title { display: block; }
   }
   .view[data-arrive="forward"] { --entry-x: 8px; }
   .view[data-arrive="back"] { --entry-x: -8px; }
-  :root:not([data-motion="reduce"]) .nav-icon,
-  :root:not([data-motion="reduce"]) :is(.extract-btn,.send-btn,.icon-btn,.week-nav-btn) {
+  :root:not([data-motion="reduce"]) :is(.extract-btn,.send-btn) {
     transition: transform 110ms ease-out;
   }
-  :root:not([data-motion="reduce"]) .nav-item:active .nav-icon,
-  :root:not([data-motion="reduce"]) :is(.extract-btn,.send-btn,.icon-btn,.week-nav-btn):active {
+  :root:not([data-motion="reduce"]) :is(.extract-btn,.send-btn):active {
     transform: scale(.95);
   }
   :root:not([data-motion="reduce"]) .sheet[open]::backdrop { animation: sheet-shade 160ms ease-out; }
